@@ -39,8 +39,8 @@ To guide your submission, these are the typical minimum characteristics of linka
 
 Linkages must comply with the MPC's [ITF-to-ITF linking rules](https://docs.minorplanetcenter.net/mpc-ops-docs/identifications/acceptance-criteria/), plus:
 
-- Every submitted night has at least two detections, and the orbit fitted to the submitted observations fits them well (χ²/dof ≤ 2). A linkage with only three such nights must also have at least two single-detection nights, within 10 days of them, on which the detection lies within 0.6″ of the position predicted by the orbit fitted to those three nights alone.
-- OR, for TNOs (a ≥ 30 au), single-detection nights may be included: at least 8 observations on at least 6 nights within 30 days, at least one of those nights with two or more observations, and χ²/dof ≤ 2.
+- Every submitted night has at least two detections, and the orbit fitted to the submitted observations fits them well (χ²/dof ≤ 2). A linkage with only three such nights must also be supported by at least two single-detection nights, each no more than 10 nights before the first or after the last of the three, on which the detection lies within 0.6″ of the position predicted by the orbit fitted to those three nights alone. These single detections are supporting evidence: list them in the file you send to us, but don't include them in the file to be submitted to the MPC.
+- OR, for TNOs (a ≥ 30 au), single-detection nights may be included. The linkage must contain a span of fewer than 30 nights that holds at least 8 observations on at least 6 nights, at least one of them a night with two or more observations; and χ²/dof ≤ 2.
 
 Exceptions are possible for unusual objects or linkages, such as linkages that combine data from several surveys, or extremely urgent objects (e.g. same-night imminent impactor tracklets or recoveries). These take more effort to vet, so they must come with a rationale for their urgency. Please exercise judgement and don't overload our team.
 
