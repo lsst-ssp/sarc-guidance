@@ -5,23 +5,27 @@
   --display: "Source Serif 4", Georgia, "Times New Roman", serif;
   --body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  /* The text column: at most 120 characters of body text per line. */
+  --col: 120ch;
+  --gutter: 16px;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) { :root {
   --bg: #12161b; --fg: #e3e7ec; --muted: #9aa5b2; --rule: #2c333c; --accent: #7cb4dc; --code-bg: #1b2128; color-scheme: dark } }
 *, *::before, *::after { box-sizing: border-box; }
-body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 var(--body); }
-main { max-width: 44rem; margin: 0 auto; padding-inline: 16px; padding-block: 2.5rem 4rem; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.6 var(--body); overflow-x: clip; }
+main { max-width: calc(var(--col) + 2 * var(--gutter)); margin: 0 auto; padding-inline: var(--gutter); padding-block: 2.5rem 4rem; }
 .eyebrow { font: 600 0.75rem/1 var(--body); letter-spacing: 0.08em; text-transform: uppercase; color: var(--accent); }
 h1 { font: 600 clamp(1.6rem, 4vw, 2.2rem)/1.2 var(--display); text-wrap: balance; margin: 0.6rem 0 0.8rem; }
 .byline { color: var(--muted); font-size: 0.9rem; border-bottom: 1px solid var(--rule); padding-bottom: 1.2rem; margin-bottom: 1.6rem; }
 h2 { font: 600 1.35rem/1.3 var(--display); text-wrap: balance; margin: 2.4rem 0 0.6rem; }
-p, li { max-width: 65ch; }
 ul { padding-left: 1.2rem; display: grid; gap: 0.55rem; }
 a { color: var(--accent); overflow-wrap: anywhere; }
 code { font: 0.86em var(--mono); background: var(--code-bg); padding: 0.05em 0.3em; border-radius: 3px; overflow-wrap: anywhere; }
 .scroll { overflow-x: auto; margin: 1rem 0; }
-pre { background: var(--code-bg); border: 1px solid var(--rule); border-radius: 4px; padding: 0.9rem 1rem; margin: 1rem 0; overflow-x: auto; }
+/* A code block spans the whole page, and its text starts at the left edge of the text column. */
+pre { font: inherit; background: var(--code-bg); border-block: 1px solid var(--rule); margin: 1rem 0 1rem calc(50% - 50vw);
+  width: 100vw; padding-block: 0.9rem; padding-inline: max(var(--gutter), calc((100vw - var(--col)) / 2)); overflow-x: auto; }
 pre code { background: none; padding: 0; font-size: 0.78rem; line-height: 1.5; white-space: pre; overflow-wrap: normal; }
 table { border-collapse: collapse; width: 100%; font-size: 0.92rem; }
 th, td { text-align: left; vertical-align: top; padding: 0.5rem 0.6rem; border-bottom: 1px solid var(--rule); }
