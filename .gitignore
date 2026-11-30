@@ -1,3 +1,4 @@
 _site/
+_data/build.yml
 .jekyll-cache/
 Gemfile.lock

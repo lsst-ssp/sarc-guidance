@@ -2,7 +2,8 @@
 layout: default
 title: "Rubin's implementation of the MPC's SARC process: guidance for submitting Rubin (X05) Solar System discoveries"
 eyebrow: "Rubin Observatory · Solar System · X05"
-byline: "Mario Jurić, Rubin Solar System Pipelines lead and Rubin's SARC contact · Draft, 24 November 2026"
+byline: "Mario Jurić, Rubin Solar System Pipelines lead and Rubin's SARC contact"
+status: "Draft"
 ---
 
 Rubin's alert stream is public and its data releases are open to Rubin data rights holders, and many groups (broker teams, individual researchers, and others) are now finding moving objects in them. This is very welcome!

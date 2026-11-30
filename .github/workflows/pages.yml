@@ -19,6 +19,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # the tags, for the byline
+      - name: Record the commit the site is built from
+        run: |
+          mkdir -p _data
+          {
+            echo "sha: \"$(git rev-parse --short HEAD)\""
+            echo "date: \"$(git log -1 --format=%cd --date=format:'%-d %B %Y')\""
+            echo "tag: \"$(git describe --tags --exact-match 2>/dev/null || true)\""
+          } > _data/build.yml
+          cat _data/build.yml
       - uses: actions/configure-pages@v5
       - uses: actions/jekyll-build-pages@v1
       - uses: actions/upload-pages-artifact@v3
