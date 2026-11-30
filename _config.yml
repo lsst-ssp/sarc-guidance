@@ -1,0 +1,11 @@
+title: "Rubin X05 SARC Guidance"
+description: "Rubin's implementation of the MPC's SARC process: guidance for submitting Rubin (X05) Solar System discoveries"
+url: "https://lsst-ssp.github.io"
+baseurl: "/sarc-guidance"
+markdown: kramdown
+kramdown:
+  input: GFM
+  syntax_highlighter_opts:
+    disable: true
+exclude:
+  - README.md

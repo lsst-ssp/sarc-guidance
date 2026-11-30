@@ -1,0 +1,138 @@
+---
+layout: default
+title: "Rubin's implementation of the MPC's SARC process: guidance for submitting Rubin (X05) Solar System discoveries"
+eyebrow: "Rubin Observatory · Solar System · X05"
+byline: "Mario Jurić, Rubin Solar System Pipelines lead and Rubin's SARC contact · Draft, 24 November 2026"
+---
+
+Rubin's alert stream is public and its data releases are open to Rubin data rights holders, and many groups (broker teams, individual researchers, and others) are now finding moving objects in them. This is very welcome!
+
+For many, the natural next step is to submit their findings to the Minor Planet Center (MPC) for inclusion in their databases. This post explains how Rubin is implementing the new MPC guidance for community submissions of archival data, through its Singletons and Archival Observations Committee (SARC) process, and what that means for anyone reporting Rubin (X05) observations to the MPC.
+
+## What has changed at the MPC
+
+Public archives keep growing, and tools for searching them are now widely available. As a result, the MPC has received many more submissions of archival observations, and checking their quality has become a challenge for everyone involved. To address this, the MPC and the MPC User Group established the Singletons and Archival Observations Committee (SARC): https://docs.minorplanetcenter.net/mpc-ops-docs/data-and-services/sarc/
+
+Under this process, community submissions of data from a listed archive are reviewed by an expert (usually that archive's SARC contact) before they go to the MPC. Rubin (X05) is the largest of these archives. That means part of the job of judging whether a linkage is real now falls to us. The guidance below is Rubin's response to that new responsibility: our way of helping the community keep submitting the most interesting discoveries to the MPC now, while we also build tools that can fully handle this at Rubin's scale in the future.
+
+## How Rubin is implementing the MPC guidance
+
+Until more automated tools are in place, Rubin will assist the community's submissions of Rubin data to the MPC by manually vetting the submissions on a best-effort basis, and prioritizing them as follows:
+
+- **✅ Unusual and time-sensitive objects:** these get priority. Examples include PHA and impactor candidates, unusual NEOs, interstellar objects, active or cometary objects, dwarf-planet candidates, very distant objects, and objects on unusual orbits. They can be sourced from the data releases or the alert stream. If submitting these, a strong case must be made for the timeliness and urgency of their submission to the MPC (most typically, enabling follow-up campaigns). We will vet these individually and as quickly as possible, typically within days.
+- **✅ Linkages from Rubin data releases (DP1 and DP2):** Unlike the alert stream (next bullet), DP1 and DP2 are fixed datasets whose characteristics, including false-positive rates we already understand well, so linkages from them are much easier to vet. Still, because of limited resources, we note that vetting these may take weeks to months.
+- **❌ General submissions from the alert stream:** we ask the community to hold off on asking us to vet linkages of non-urgent objects made from the alert stream. Submitting high quality linkages from the Rubin alert stream that meet all MPC criteria is particularly challenging. Because of Rubin's observing pattern, individual tracklets are often short and hard to confirm and the techniques to link and confirm them are still fairly new. The prompt data are also still evolving, including the upcoming switch to DECam-based templates (which may change the behavior of false-positive rates and the data in general). We apply the same precautions to Rubin's own submissions (including ample visual confirmation of candidates), which is why our pipelines still report to the MPC in periodic batches rather than in real time. Since those already vet the same data, we don't have the resources to duplicate that work by also vetting daily community submissions.
+- **❌ Your own measurements of Rubin images:** To meet the MPC threshold for inclusion, precise astrometry from Rubin images requires specialized expertise and tools. For now, please submit only detections from the Rubin catalogs and alert stream, as published. If an exceptionally important object needs a new measurement from the images, please contact us.
+- **❌ Known objects:** We ask the community not to submit these to the MPC, unless there is a strong science motivation to do so (at the same level of urgency as for "Unusual and time-sensitive objects").
+
+None of this limits what can be discovered or published with Rubin data. Results can be shared through journals, arXiv, and other channels as usual. This guidance covers only how Rubin carries out its SARC role to help the community meet the MPC's criteria for accepting submissions to the MPC.
+
+## What to send
+
+For a SARC review, please answer the following questions:
+
+- **Question 1: Describe a clear scientific justification.** Provide one or two sentences on the work you are doing, and any urgency associated with the request.
+- **Question 2: Describe your linking technique (ideally supported by a published peer reviewed paper), orbit fitting (tools used, results), and the assessment of false-positive rates for each linkage.** This is the <u>critical</u> element of your submission: the MPC is primarily concerned with minimizing the number of false linkages and contamination of their orbit catalog; please provide evidence that your linkages are real. At Rubin, we typically aim between 1/1,000 to 1/10,000 false linkage rate for MPC submissions.
+
+To guide your submission, these are the typical minimum characteristics of linkages that we can vet and that the MPC may accept.
+
+Linkages must comply with the MPC's [ITF-to-ITF linking rules](https://docs.minorplanetcenter.net/mpc-ops-docs/identifications/acceptance-criteria/), plus:
+
+- Every submitted night has at least two detections, and the orbit fitted to the submitted observations fits them well (χ²/dof ≤ 2). A linkage with only three such nights must also have at least two single-detection nights, within 10 days of them, on which the detection lies within 0.6″ of the position predicted by the orbit fitted to those three nights alone.
+- OR, for TNOs (a ≥ 30 au), single-detection nights may be included: at least 8 observations on at least 6 nights within 30 days, at least one of those nights with two or more observations, and χ²/dof ≤ 2.
+
+Exceptions are possible for unusual objects or linkages, such as linkages that combine data from several surveys, or extremely urgent objects (e.g. same-night imminent impactor tracklets or recoveries). These take more effort to vet, so they must come with a rationale for their urgency. Please exercise judgement and don't overload our team.
+
+In addition, a linkage must not include detections that Rubin or the MPC has already attributed to another object. Please verify this before submitting.
+
+Passing our vetting does not guarantee that the MPC will accept a submission. Our decision is advisory, and the MPC makes the final call.
+
+## ADES format
+
+Please send observations as ADES PSV (version 2022), using values copied from the Rubin catalogs / alert stream as published. The astrometry and photometry are Rubin's; only the linkage is yours, so don't submit your own re-measurements under X05. At this time, we are not able to vet community re-measurements of Rubin image data.
+
+**Header**
+
+- **observatory:** mpcCode X05, name Vera C. Rubin Observatory.
+- **submitter:** your own name and institution. Please don't use "V. Rubin LSST", which is Rubin's own program code.
+- **observers:** Vera C. Rubin Observatory. **measurers:** you, plus anyone who did the linking.
+- **telescope:** as in the example below.
+- **software:** astrometry and photometry are "LSST Science Pipelines"; objectDetection is the name and version of your linking software.
+- **fundingSource**, and a **comment** naming the data product you used (for example, "Rubin DP2 DiaSources").
+
+**Columns**
+
+<div class="scroll" markdown="1">
+
+| Column | What to put |
+| --- | --- |
+| trkSub | For new objects: up to 8 characters, unique to you (use a personal prefix), never reused for a different object. Use provID or permID for known objects. |
+| mode, stn | CCD, X05 |
+| obsTime | Exposure midpoint in UTC, to the millisecond, with a trailing Z. The Rubin catalogs give midpointMjdTai, so convert TAI to UTC properly (for example with astropy); treating TAI as UTC is a 37-second error and will be rejected. |
+| ra, dec | Decimal degrees, as in the catalog |
+| rmsRA, rmsDec | Arcseconds (catalog errors × 3600); rmsRA is the RA·cos(dec) error. Add a 0.01″ floor in quadrature. |
+| rmsCorr | ra\_dec\_Cov / (raErr · decErr); blank if unavailable |
+| astCat | Gaia3 |
+| mag, rmsMag | PSF magnitude and its error, with a 0.01 mag floor in quadrature |
+| band | Lu, Lg, Lr, Li, Lz or Ly (not plain letters) |
+| photCat | LSST2502 |
+| obsSubID | The Rubin source id with its data product, as LSST-\<product>-\<id> (for example LSST-AP-DS-170046089977660741 or LSST-DP2-DS-…). Strongly recommended: it lets us match each row to its source. |
+
+</div>
+
+Leave a value blank if it wasn't measured; **never** fill in an estimate.
+
+**Example** (real Rubin DP2 detections under placeholder trkSubs. AA00001 follows the first rule: four nights with two detections each, over 7 days. AA00002 is a TNO, a ≈ 40 au, and follows the second: 10 detections on 6 nights within 15 days, two of them single-detection nights):
+
+```text
+# version=2022
+# observatory
+! mpcCode X05
+! name Vera C. Rubin Observatory
+# submitter
+! name A. Astronomer
+! institution Example University
+# observers
+! name Vera C. Rubin Observatory
+# measurers
+! name A. Astronomer
+# telescope
+! design Modified Paul-Baker
+! aperture 8.4
+! detector CCD
+! name Simonyi Survey Telescope - LSSTCam
+# software
+! astrometry LSST Science Pipelines
+! photometry LSST Science Pipelines
+! objectDetection example-linker v1.0
+# fundingSource National Science Foundation; Department of Energy
+trkSub |mode|stn|obsTime                 |ra         |dec        |rmsRA |rmsDec|rmsCorr|astCat|mag   |rmsMag|band|photCat |obsSubID
+AA00001| CCD|X05|2025-11-15T01:57:09.545Z|  4.0307423|-39.7081807|0.0257|0.0305|-0.0872| Gaia3|22.942|0.0383|  Lg|LSST2502|LSST-DP2-S-746067029673903933
+AA00001| CCD|X05|2025-11-15T03:19:44.885Z|  4.0329661|-39.6892112|0.0536|0.0555| 0.1652| Gaia3|22.414|0.0618|  Li|LSST2502|LSST-DP2-S-746067043875293136
+AA00001| CCD|X05|2025-11-17T02:40:03.120Z|  4.1507268|-39.0338154|0.0391|0.0450| 0.0706| Gaia3|22.960|0.0451|  Lg|LSST2502|LSST-DP2-S-746075835949647047
+AA00001| CCD|X05|2025-11-17T03:00:55.955Z|  4.1515358|-39.0289178|0.0878|0.0650|-0.1456| Gaia3|22.239|0.0677|  Li|LSST2502|LSST-DP2-S-746075838634002599
+AA00001| CCD|X05|2025-11-19T03:05:02.806Z|  4.3051172|-38.3509492|0.0803|0.0772|-0.3732| Gaia3|22.878|0.0856|  Lg|LSST2502|LSST-DP2-S-746084616498577866
+AA00001| CCD|X05|2025-11-19T04:20:21.092Z|  4.3090756|-38.3329105|0.1952|0.2076|-0.1800| Gaia3|22.060|0.0471|  Li|LSST2502|LSST-DP2-S-746084628980827940
+AA00001| CCD|X05|2025-11-22T02:50:42.155Z|  4.5958761|-37.3182063|0.0291|0.0287| 0.1351| Gaia3|22.654|0.0345|  Lg|LSST2502|LSST-DP2-S-746097819760200598
+AA00001| CCD|X05|2025-11-22T03:16:00.870Z|  4.5975916|-37.3119951|0.0471|0.0457| 0.2595| Gaia3|22.147|0.0539|  Li|LSST2502|LSST-DP2-S-746097823786730637
+AA00002| CCD|X05|2025-07-05T08:40:56.216Z|300.3606743|-31.8928289|0.0925|0.0785|-0.2539| Gaia3|22.271|0.0964|  Li|LSST2502|LSST-DP2-S-745482179134881991
+AA00002| CCD|X05|2025-07-05T09:15:09.492Z|300.3600129|-31.8930667|0.7409|0.7157|-0.0517| Gaia3|22.286|0.1733|  Lz|LSST2502|LSST-DP2-S-745482185577332912
+AA00002| CCD|X05|2025-07-07T03:03:43.727Z|300.3079245|-31.9065234|0.1260|0.1282| 0.2364| Gaia3|22.132|0.1698|  Lz|LSST2502|LSST-DP2-S-745490919698466501
+AA00002| CCD|X05|2025-07-08T01:18:33.239Z|300.2799132|-31.9136081|0.1272|0.1253|-0.0517| Gaia3|22.275|0.2133|  Lz|LSST2502|LSST-DP2-S-745495291195556367
+AA00002| CCD|X05|2025-07-08T01:55:05.222Z|300.2791449|-31.9137623|0.3969|0.4411| 0.3713| Gaia3|22.023|0.1516|  Li|LSST2502|LSST-DP2-S-745495297638007113
+AA00002| CCD|X05|2025-07-14T08:33:18.077Z|300.0865763|-31.9596475|0.1675|0.1402| 0.3450| Gaia3|22.232|0.1824|  Lz|LSST2502|LSST-DP2-S-745521756596865440
+AA00002| CCD|X05|2025-07-18T08:14:55.183Z|299.9624349|-31.9865719|0.2466|0.2708|-0.6796| Gaia3|22.392|0.1063|  Li|LSST2502|LSST-DP2-S-745539336406043189
+AA00002| CCD|X05|2025-07-18T08:56:02.817Z|299.9615438|-31.9867589|0.0865|0.0894|-0.2340| Gaia3|22.725|0.1220|  Lr|LSST2502|LSST-DP2-S-745539343519582153
+AA00002| CCD|X05|2025-07-20T08:42:19.746Z|299.8993363|-31.9995540|0.0816|0.0940|-0.0787| Gaia3|23.265|0.1192|  Lg|LSST2502|LSST-DP2-S-745548135459194828
+AA00002| CCD|X05|2025-07-20T09:16:02.090Z|299.8985367|-31.9996531|0.0686|0.0701|-0.0134| Gaia3|22.540|0.0965|  Lr|LSST2502|LSST-DP2-S-745548141901646255
+```
+
+## How to send
+
+For now, please submit candidates through [this form](https://docs.google.com/forms/d/e/1FAIpQLSfV04Y0OkMQTsl98faPM27SCwDVabvpp0ReLnwaC4cHo99hYQ/viewform). Include the ADES-formatted observations, a short description of how the objects were found and checked, and any supporting material. Once a candidate is confirmed, we'll let you know so you can report it to the MPC.
+
+## What's next
+
+To scale up our part of the SARC process, we're building an automated system that will check community submissions against quality criteria agreed with the MPC and pass validated ones on automatically. We expect it within a few months, after which we'll be able to sign off on a much wider range of submissions. We also remain part of the broader discussion on how data are submitted to the MPC, including at the MPC User Group (with the next meeting January 19–20, 2027). We'll post an update here as things develop.
+
+Thank you to everyone who has sent in candidates so far! Most of what we've reviewed has been fantastic work, and we appreciate your patience while we build a more automated process that meets the new MPC SARC requirements. In the meantime, keep up the good work: the alert stream remains public, the data releases remain open to data rights holders, and journals, arXiv, or even the web remain open for publishing your results!
