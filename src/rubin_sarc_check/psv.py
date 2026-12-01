@@ -1,11 +1,13 @@
 """ADES PSV in and out. Rows are written back as read, except for the error floor (write)."""
 
+import textwrap
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import numpy as np
 
 NUMERIC = ("ra", "dec", "rmsRA", "rmsDec")  # parsed as floats; a blank is NaN
+LINE_MAX = 100  # ADES: the longest value of a header "! line"
 MJD0 = datetime(1858, 11, 17, tzinfo=UTC)
 
 
@@ -41,15 +43,16 @@ def write(path, psv, rows, error_floor, mag_floor, comment):
 
 
 def with_comment(head, comment):
-    """head with "! line <comment>" ending its "# comment" block, or a new block before the column line."""
-    line = f"! line {comment}\n"
+    """head with comment ending its "# comment" block (or in a new block before the column line), as "! line"
+    entries of at most LINE_MAX characters each."""
+    line = [f"! line {x}\n" for x in textwrap.wrap(comment, LINE_MAX, break_on_hyphens=False)]
     start = next((i for i, x in enumerate(head) if x.split() == ["#", "comment"]), None)
     if start is None:
-        return head[:-1] + ["# comment\n", line, head[-1]]
+        return head[:-1] + ["# comment\n", *line, head[-1]]
     end = start + 1
     while head[end].startswith("!"):
         end += 1
-    return head[:end] + [line] + head[end:]
+    return head[:end] + line + head[end:]
 
 
 def with_floor(line, names, floor, mag_floor):

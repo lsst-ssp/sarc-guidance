@@ -26,6 +26,9 @@ WARN = {"rmsRA": 0.4, "rmsDec": 0.4, "rmsMag": 1.0}  # sanity warn bounds (ssp-s
 PLAUSIBLE = {"rmsRA": (1e-3, 10.0), "rmsDec": (1e-3, 10.0), "rmsMag": (1e-4, 2.0)}  # median: otherwise a wrong unit
 
 
+LINE_MAX = 100  # ADES: the longest header value
+
+
 class FormatError(ValueError):
     pass
 
@@ -81,6 +84,9 @@ def check_header(head, rubin_submitter):
     if not blocks["fundingSource"][0]:
         raise FormatError(f"line {blocks['fundingSource'][2]}: '# fundingSource' needs a value")
     need("comment", "line")
+    for n, line in enumerate(head[:-1], 1):
+        if line.startswith("!") and len(line.rstrip("\n")[1:].strip().partition(" ")[2]) > LINE_MAX:
+            raise FormatError(f"line {n}: a header value longer than {LINE_MAX} characters (the ADES limit)")
 
 
 def check_row(n, row, any_obssubid):

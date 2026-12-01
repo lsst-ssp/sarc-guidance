@@ -32,6 +32,7 @@ Checked before anything else (`src/rubin_sarc_check/fileformat.py`); the first p
 | `# software` | `! astrometry LSST Science Pipelines`, `! photometry LSST Science Pipelines`, and `! objectDetection` |
 | `# fundingSource` | present, with a value |
 | `# comment` | at least one `! line` |
+| every `!` line | a value of at most 100 characters (the ADES limit) |
 
 **Columns and values**
 

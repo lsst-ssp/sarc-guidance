@@ -52,8 +52,10 @@ def test_page_example_passes_and_is_sent_with_the_floors(tmp_path):
         assert {k: v for k, v in a.items() if k not in floored} == {k: v for k, v in b.items() if k not in floored}
     rc, _ = run(tmp_path, DATA / "example.psv", "--error-floor", "0", "--mag-floor", "0")
     out = (tmp_path / "out.psv").read_text().splitlines(keepends=True)
-    stamp = [x for x in out if x.startswith("! line Checked by rubin-sarc-check ")]
-    assert len(stamp) == 1 and "--error-floor 0.0 " in stamp[0]
+    first = next(i for i, x in enumerate(out) if x.startswith("! line Checked by rubin-sarc-check "))
+    stamp = out[first : next(i for i in range(first, len(out)) if not out[i].startswith("! line"))]
+    assert "--error-floor 0.0 " in " ".join(stamp)
+    assert all(len(x.rstrip("\n")) - len("! line ") <= 100 for x in stamp)  # the ADES limit
     # With no floors, every row is as read; the stamp ends the "# comment" block.
     assert [x for x in out if x not in stamp] == EXAMPLE.splitlines(keepends=True)
 
@@ -78,6 +80,7 @@ def test_blank_error_stops_the_run_unless_weighted(tmp_path, capsys):
         ("! name A. Astronomer\n! institution", "! name V. Rubin LSST\n! institution", "not 'V. Rubin LSST'",
          "--rubin-submitter"),
         ("! detector CCD", "! detector CMOS", "'! detector CCD'", None),
+        ("! line Rubin DP2 Sources", "! line Rubin DP2 Sources" + " x" * 50, "longer than 100", None),
         ("0.0423|  Lg|", "0.0423|   g|", "band is 'g'", None),
     ],
 )  # fmt: skip
