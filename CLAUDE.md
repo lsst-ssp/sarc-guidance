@@ -1,0 +1,10 @@
+# sarc-guidance — notes for AI-assisted work
+
+- `index.md` is the published guidance (GitHub Pages, rebuilt on every push to `main`).
+- `RULES.md` is the exact statement of the linkage rules. `src/rubin_sarc_check/` implements them; keep the two in
+  step, and change RULES.md first. The prose in `index.md` should agree with RULES.md.
+- Code style: assume inputs are well formed and fail fast; no workarounds for malformed data. Keep functions small
+  and simple.
+- Tests: a few end-to-end tests of likely real problems, not exhaustive per-function unit tests.
+- Never change a measurement: the checker reads values and writes rows verbatim; error floors and missing-error
+  weights affect only the orbit fit.
