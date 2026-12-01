@@ -26,37 +26,33 @@ The first run downloads about 1.4 GB of planetary ephemeris data used for orbit 
 - One linkage per `trkSub`; X05 observations only.
 - Every row needs `rmsRA` and `rmsDec`.
 - Keep every single detection you believe belongs to the object. The MPC may not accept them at present, but we
-  use them to verify the linkage. The checker leaves them out of the file it writes for the MPC (except for TNOs,
-  whose single detections are submitted).
+  use them to verify the linkage.
 
 ### Run
 
 ```sh
-rubin-sarc-check linkages.psv --report report.csv --psv-out submit.psv --jobs 8
+rubin-sarc-check linkages.psv --report report.csv --jobs 8
 ```
 
 It prints each failing linkage with the rules it fails, then a summary, and exits with status 1 if any fails.
 
-- `report.csv`: one line per linkage:
+`report.csv` has one line per linkage:
 
-  | Column | Meaning |
-  |---|---|
-  | `result` | pass or fail |
-  | `branch` | `asteroid` or `tno` (which rules applied) |
-  | `failed` | the identifiers of the rules it failed (see [RULES.md](RULES.md)) |
-  | `nights`, `tracklet_nights` | nights tested, and how many of them are tracklets |
-  | `arc` | days from first to last observation tested |
-  | `a`, `e`, `chi2dof`, `rms` | the fitted orbit, its χ²/dof and its residual rms (arcsec) |
-  | `support` | supporting nights found (linkages with exactly three tracklets) |
-
-- `submit.psv`: the rows to submit to the MPC, for the passing linkages only, copied unchanged.
+| Column | Meaning |
+|---|---|
+| `result` | pass or fail |
+| `branch` | `asteroid` or `tno` (which rules applied) |
+| `failed` | the identifiers of the rules it failed (see [RULES.md](RULES.md)) |
+| `nights`, `tracklet_nights` | nights tested, and how many of them are tracklets |
+| `arc` | days from first to last observation tested |
+| `a`, `e`, `chi2dof`, `rms` | the fitted orbit, its χ²/dof and its residual rms (arcsec) |
+| `support` | supporting nights found (linkages with exactly three tracklets) |
 
 ### Options
 
 | Option | Default | |
 |---|---|---|
 | `--report FILE` | | write the per-linkage report |
-| `--psv-out FILE` | | write the rows to submit to the MPC |
 | `--jobs N` | 1 | linkages checked in parallel (use the number of cores) |
 | `--cache-dir DIR` | layup's own | where the ephemeris data is kept |
 | `--missing-error ARCSEC` | none | fit rows with a blank rmsRA/rmsDec with this weight, instead of stopping |

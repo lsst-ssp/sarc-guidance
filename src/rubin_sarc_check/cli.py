@@ -27,7 +27,8 @@ def main(argv=None):
     p = argparse.ArgumentParser(prog="rubin-sarc-check", description=__doc__)
     p.add_argument("psv", help="ADES PSV file of X05 observations, one linkage per trkSub")
     p.add_argument("--report", help="write a per-linkage CSV report here")
-    p.add_argument("--psv-out", help="write the rows to submit to the MPC (passing linkages only) here")
+    # Not listed in --help or the README: submissions go to Rubin first, not straight to the MPC (MAINTAINING.md).
+    p.add_argument("--psv-out", help=argparse.SUPPRESS)
     p.add_argument("--jobs", type=int, default=1, help="linkages checked in parallel (default: %(default)s)")
     p.add_argument("--cache-dir", help="layup's data directory (default: layup's own, ~1.4 GB downloaded on first use)")
     p.add_argument(
