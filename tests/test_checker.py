@@ -13,7 +13,9 @@ DATA = Path(__file__).parent / "data"
 
 def run(tmp_path, psv, *args):
     rc = main([str(psv), "--report", str(tmp_path / "report.csv"), "--psv-out", str(tmp_path / "out.psv"), *args])
-    return rc, {r["trkSub"]: r for r in csv.DictReader(open(tmp_path / "report.csv"))}
+    lines = (tmp_path / "report.csv").read_text().splitlines()
+    assert lines[0].startswith("# rubin-sarc-check ") and "(commit " in lines[0]  # every output says what made it
+    return rc, {r["trkSub"]: r for r in csv.DictReader(lines[1:])}
 
 
 def cells(path):
@@ -41,7 +43,14 @@ def test_page_example_passes_and_is_sent_with_the_error_floor(tmp_path):
             k: v for k, v in b.items() if k not in ("rmsRA", "rmsDec", "rmsCorr")
         }
     rc, _ = run(tmp_path, DATA / "example.psv", "--error-floor", "0")
-    assert (tmp_path / "out.psv").read_text() == (DATA / "example.psv").read_text()
+    out = (tmp_path / "out.psv").read_text().splitlines(keepends=True)
+    stamp = [x for x in out if x.startswith("! line Checked by rubin-sarc-check ")]
+    assert len(stamp) == 1 and "--error-floor 0.0 " in stamp[0]
+    # The example has no "# comment" block: one is added before the column line; all else is as read.
+    assert out[out.index(stamp[0]) - 1] == "# comment\n"
+    assert [x for x in out if x not in stamp and x != "# comment\n"] == (DATA / "example.psv").read_text().splitlines(
+        keepends=True
+    )
 
 
 def test_blank_error_stops_the_run_unless_weighted(tmp_path):

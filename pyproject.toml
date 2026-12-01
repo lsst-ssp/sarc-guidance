@@ -1,10 +1,10 @@
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
 
 [project]
 name = "rubin-sarc-check"
-version = "0.1.0"
+dynamic = ["version"]
 description = "Check linkages of Rubin (X05) detections against Rubin's SARC criteria for MPC submission"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -17,6 +17,14 @@ test = ["pytest"]
 
 [project.scripts]
 rubin-sarc-check = "rubin_sarc_check.cli:main"
+
+# The version is the latest vX.Y.Z tag (the same tags that publish the guidance), with the distance and commit id
+# appended between tags. hatch_build.py writes it, the full commit id and whether the tree had uncommitted changes
+# to src/rubin_sarc_check/_version.py.
+[tool.hatch.version]
+source = "vcs"
+
+[tool.hatch.build.hooks.custom]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/rubin_sarc_check"]

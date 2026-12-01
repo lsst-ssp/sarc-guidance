@@ -6,3 +6,4 @@ __pycache__/
 *.egg-info/
 .venv/
 .pytest_cache/
+src/rubin_sarc_check/_version.py

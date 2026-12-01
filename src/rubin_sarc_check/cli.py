@@ -9,6 +9,7 @@ from pathlib import Path
 
 from . import psv
 from .check import Options, check
+from .version import describe
 
 REPORT = (
     "trkSub",
@@ -80,14 +81,24 @@ def main(argv=None):
         type=float,
         help="arcsec: fit rows with a blank rmsRA/rmsDec with this weight (default: a blank is an error)",
     )
+    p.add_argument("--version", action="version", version=describe())
     a = p.parse_args(argv)
 
     from layup.utilities.cache_location import default_cache_dir
 
     data = psv.read(a.psv)
     opt = Options(a.min_tracklet_sep, a.min_tracklet_duration, a.error_floor, a.missing_error)
+    jobs = a.jobs or available_cpus()
+    # The code and every setting that affects the result, at the top of every output.
+    settings = (
+        f"--error-floor {opt.error_floor} --min-tracklet-sep {opt.min_tracklet_sep} "
+        f"--min-tracklet-duration {opt.min_tracklet_duration}"
+        + (f" --missing-error {opt.missing_error}" if opt.missing_error is not None else "")
+    )
+    stamp = f"{describe()} {settings}"
+    print(f"{stamp} --jobs {jobs}")
     try:
-        results = check(data, opt, a.cache_dir or default_cache_dir(), a.jobs or available_cpus())
+        results = check(data, opt, a.cache_dir or default_cache_dir(), jobs)
     except ValueError as e:
         sys.exit(f"rubin-sarc-check: {e}")
 
@@ -98,6 +109,7 @@ def main(argv=None):
     print(f"{len(results)} linkage(s): {len(passed)} pass, {len(results) - len(passed)} fail")
     if a.report:
         with open(a.report, "w", newline="") as f:
+            f.write(f"# {stamp}\n")
             w = csv.DictWriter(f, REPORT)
             w.writeheader()
             for r in results:
@@ -111,7 +123,7 @@ def main(argv=None):
                     | r.info
                 )
     if a.psv_out:
-        psv.write(a.psv_out, data, [i for r in passed for i in r.rows], opt.error_floor)
+        psv.write(a.psv_out, data, [i for r in passed for i in r.rows], opt.error_floor, f"Checked by {stamp}")
     return 0 if len(passed) == len(results) else 1
 
 

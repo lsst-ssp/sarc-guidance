@@ -30,13 +30,26 @@ def read(path):
     return Psv(lines[: k + 1], rows, np.rec.fromarrays(cols, names=names))
 
 
-def write(path, psv, rows, error_floor):
-    """Write the header and the given data rows (indices), in file order, with error_floor (arcsec) added in
-    quadrature to rmsRA and rmsDec and rmsCorr rescaled to keep the covariance. Blank values stay blank."""
+def write(path, psv, rows, error_floor, comment):
+    """Write the header, with comment as a "! line" of its "# comment" block, and the given data rows (indices) in
+    file order, with error_floor (arcsec) added in quadrature to rmsRA and rmsDec and rmsCorr rescaled to keep the
+    covariance. Blank values stay blank."""
     names = list(psv.data.dtype.names)
     with open(path, "w") as f:
-        f.writelines(psv.head)
+        f.writelines(with_comment(psv.head, comment))
         f.writelines(with_floor(psv.lines[i], names, error_floor) for i in sorted(rows))
+
+
+def with_comment(head, comment):
+    """head with "! line <comment>" ending its "# comment" block, or a new block before the column line."""
+    line = f"! line {comment}\n"
+    start = next((i for i, x in enumerate(head) if x.split() == ["#", "comment"]), None)
+    if start is None:
+        return head[:-1] + ["# comment\n", line, head[-1]]
+    end = start + 1
+    while head[end].startswith("!"):
+        end += 1
+    return head[:end] + [line] + head[end:]
 
 
 def with_floor(line, names, floor):

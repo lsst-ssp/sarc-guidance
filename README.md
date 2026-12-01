@@ -34,9 +34,11 @@ The first run downloads about 1.4 GB of planetary ephemeris data used for orbit 
 rubin-sarc-check linkages.psv --report report.csv
 ```
 
-It prints each failing linkage with the rules it fails, then a summary, and exits with status 1 if any fails.
+It prints the checker's version and settings, each failing linkage with the rules it fails, then a summary, and
+exits with status 1 if any fails.
 
-`report.csv` has one line per linkage:
+`report.csv` starts with a comment line giving the checker's version, the commit it was built from and the settings
+used (read it with e.g. `comment_prefix="#"` in polars, `comment="#"` in pandas), then one line per linkage:
 
 | Column | Meaning |
 |---|---|
@@ -58,6 +60,7 @@ It prints each failing linkage with the rules it fails, then a summary, and exit
 | `--error-floor ARCSEC` | 0.01 | systematic error added in quadrature to `rmsRA`/`rmsDec` |
 | `--min-tracklet-sep ARCSEC` | 1.2 | the tracklet rule: first-to-last motion on the night |
 | `--min-tracklet-duration MIN` | 0 | the tracklet rule: first-to-last time on the night |
+| `--version` | | print the version and the commit it was built from |
 
 Change the last two only to explore. The guidance's rules use the defaults.
 
