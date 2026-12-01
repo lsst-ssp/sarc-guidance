@@ -2,7 +2,10 @@
 
 import argparse
 import csv
+import math
+import os
 import sys
+from pathlib import Path
 
 from . import psv
 from .check import Options, check
@@ -23,13 +26,36 @@ REPORT = (
 )
 
 
+def available_cpus():
+    """CPUs this process may use: its CPU affinity (which follows a cgroup cpuset, as under Slurm), capped by the
+    cgroup v2 CPU quota (cpu.max) of its cgroup and every parent, as set in containers."""
+    n = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count()
+    cgroup = Path("/proc/self/cgroup")
+    if cgroup.exists():
+        line = next((x for x in cgroup.read_text().splitlines() if x.startswith("0::")), None)  # cgroup v2
+        d = Path("/sys/fs/cgroup" + line[3:]) if line else None
+        while d is not None and d.is_relative_to("/sys/fs/cgroup"):
+            limit = d / "cpu.max"
+            if limit.exists():
+                quota, period = limit.read_text().split()
+                if quota != "max":
+                    n = min(n, math.ceil(int(quota) / int(period)))
+            d = d.parent if d != d.parent else None
+    return n
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(prog="rubin-sarc-check", description=__doc__)
     p.add_argument("psv", help="ADES PSV file of X05 observations, one linkage per trkSub")
     p.add_argument("--report", help="write a per-linkage CSV report here")
-    # Not listed in --help or the README: submissions go to Rubin first, not straight to the MPC (MAINTAINING.md).
-    p.add_argument("--psv-out", help=argparse.SUPPRESS)
-    p.add_argument("--jobs", type=int, default=1, help="linkages checked in parallel (default: %(default)s)")
+    # Listed in --help but not in the README: submissions go to Rubin first, not straight to the MPC (MAINTAINING.md).
+    p.add_argument("--psv-out", help="write the rows to submit to the MPC (passing linkages only) here")
+    p.add_argument(
+        "--jobs",
+        "-j",
+        type=int,
+        help=f"linkages checked in parallel (default: every CPU available to this process, here {available_cpus()})",
+    )
     p.add_argument("--cache-dir", help="layup's data directory (default: layup's own, ~1.4 GB downloaded on first use)")
     p.add_argument(
         "--min-tracklet-sep",
@@ -61,7 +87,7 @@ def main(argv=None):
     data = psv.read(a.psv)
     opt = Options(a.min_tracklet_sep, a.min_tracklet_duration, a.error_floor, a.missing_error)
     try:
-        results = check(data, opt, a.cache_dir or default_cache_dir(), a.jobs)
+        results = check(data, opt, a.cache_dir or default_cache_dir(), a.jobs or available_cpus())
     except ValueError as e:
         sys.exit(f"rubin-sarc-check: {e}")
 

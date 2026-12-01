@@ -34,8 +34,8 @@
 
   The tests fit orbits, so they need layup's ephemeris data (downloaded on first use).
 - `--psv-out FILE` writes the rows to submit to the MPC (passing linkages only; single detections left out except
-  for TNOs; rows copied unchanged). It is deliberately not in `--help` or the README, so that submitters send their
-  linkages to us rather than straight to the MPC.
+  for TNOs; rows copied unchanged). It is in `--help` but deliberately not in the README, so that submitters send
+  their linkages to us rather than straight to the MPC.
 
 ## History
 

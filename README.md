@@ -31,7 +31,7 @@ The first run downloads about 1.4 GB of planetary ephemeris data used for orbit 
 ### Run
 
 ```sh
-rubin-sarc-check linkages.psv --report report.csv --jobs 8
+rubin-sarc-check linkages.psv --report report.csv
 ```
 
 It prints each failing linkage with the rules it fails, then a summary, and exits with status 1 if any fails.
@@ -53,7 +53,7 @@ It prints each failing linkage with the rules it fails, then a summary, and exit
 | Option | Default | |
 |---|---|---|
 | `--report FILE` | | write the per-linkage report |
-| `--jobs N` | 1 | linkages checked in parallel (use the number of cores) |
+| `--jobs N`, `-j N` | all available CPUs | linkages checked in parallel |
 | `--cache-dir DIR` | layup's own | where the ephemeris data is kept |
 | `--missing-error ARCSEC` | none | fit rows with a blank rmsRA/rmsDec with this weight, instead of stopping |
 | `--error-floor ARCSEC` | 0 | add a floor in quadrature to the fit weights |
