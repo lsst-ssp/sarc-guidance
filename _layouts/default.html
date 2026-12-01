@@ -12,11 +12,11 @@
 <main>
   {% if page.eyebrow %}<div class="eyebrow">{{ page.eyebrow }}</div>{% endif %}
   <h1>{{ page.title }}</h1>
-  {%- comment -%} _data/build.yml is written by the publish workflow: the commit the site is built from. {%- endcomment %}
+  {%- comment -%} _data/build.yml is written by the publish workflow: the version (tag) and its date. {%- endcomment %}
   {%- assign build = site.data.build %}
   <div class="byline">
     {{ page.byline }}
-    {%- if build %} · {% if page.status %}{{ page.status }}, {% endif %}{% if build.tag and build.tag != "" %}{{ build.tag }}, {% endif %}{{ build.date }} <span class="sha">({{ build.sha }})</span>
+    {%- if build %} · {% if page.status %}{{ page.status }}, {% endif %}{{ build.version }}, {{ build.date }}
     {%- elsif page.status %} · {{ page.status }}{% endif %}
   </div>
   {{ content }}

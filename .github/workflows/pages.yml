@@ -1,8 +1,9 @@
 name: Publish site
 
+# Deploys only versions: pushing a tag vX.Y.Z publishes that tag. A manual run must be started on such a tag.
 on:
   push:
-    branches: [main]
+    tags: ["v*.*.*"]
   workflow_dispatch:
 
 permissions:
@@ -18,16 +19,17 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - name: Refuse anything but a vX.Y.Z tag
+        run: |
+          [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] \
+            || { echo "::error::deploys only from tags vX.Y.Z (got $GITHUB_REF_TYPE $GITHUB_REF_NAME)"; exit 1; }
       - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0  # the tags, for the byline
-      - name: Record the commit the site is built from
+      - name: Record the version and its date, for the byline
         run: |
           mkdir -p _data
           {
-            echo "sha: \"$(git rev-parse --short HEAD)\""
+            echo "version: \"$GITHUB_REF_NAME\""
             echo "date: \"$(git log -1 --format=%cd --date=format:'%-d %B %Y')\""
-            echo "tag: \"$(git describe --tags --exact-match 2>/dev/null || true)\""
           } > _data/build.yml
           cat _data/build.yml
       - uses: actions/configure-pages@v5

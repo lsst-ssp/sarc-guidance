@@ -3,7 +3,6 @@ layout: default
 title: "Rubin's implementation of the MPC's SARC process: guidance for submitting Rubin (X05) Solar System discoveries"
 eyebrow: "Rubin Observatory · Solar System · X05"
 byline: "Mario Jurić, Rubin Solar System Pipelines lead and Rubin's SARC contact"
-status: "Draft"
 ---
 
 Rubin's alert stream is public and its data releases are open to Rubin data rights holders, and many groups (broker teams, individual researchers, and others) are now finding moving objects in them. This is very welcome!
@@ -130,7 +129,7 @@ AA00002| CCD|X05|2025-07-20T09:16:02.090Z|299.8985367|-31.9996531|0.0686|0.0701|
 
 ## How to send
 
-For now, please submit candidates through [this form](https://docs.google.com/forms/d/e/1FAIpQLSfV04Y0OkMQTsl98faPM27SCwDVabvpp0ReLnwaC4cHo99hYQ/viewform). Include the ADES-formatted observations, a short description of how the objects were found and checked, and any supporting material. Once a candidate is confirmed, we'll let you know so you can report it to the MPC.
+For now, please submit candidates through [this form](https://forms.gle/95pdRBn6exp65Kak8). Include the ADES-formatted observations, a short description of how the objects were found and checked, and any supporting material. Once a candidate is confirmed, we'll let you know so you can report it to the MPC.
 
 ## What's next
 
