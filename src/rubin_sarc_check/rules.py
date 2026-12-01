@@ -63,21 +63,27 @@ def counts(mjd):
 
 
 def fit(mjd, orbit, rms):
-    """The rules on the orbit fitted to the rows; rms of the residuals in arcsec."""
+    """The rules on the orbit fitted to the rows; rms is the per-coordinate residual rms in arcsec.
+
+    orbit-quality is the MPC's rejection after an orbit fit: exactly 3 nights, an arc under 15 days, rms over 0.25"
+    and an insufficient orbit, all together. The MPC defines orbit quality only for 3 nights, so with more nights
+    (its other clause) the orbit counts as sufficient and only a fit that does not converge is rejected.
+    """
     if orbit is None:
-        return dict.fromkeys(("fit", "chi2", "rms", "three-night-orbit"), False)
+        return dict.fromkeys(("fit", "chi2", "orbit-quality"), False)
     n, arc = len(np.unique(night(mjd))), mjd.max() - mjd.min()
+    sufficient = (
+        orbit.sig_a < 0.05 and orbit.sig_q < 0.05 and orbit.sig_e < 0.05 and orbit.sig_i < 0.5 and orbit.e < 0.5
+    )
     return {
         "fit": True,
         "chi2": orbit.chi2dof <= 2,
-        "rms": not (rms > 0.25 and ((n == 3 and arc < 15) or (n > 3 and arc < 10))),
-        "three-night-orbit": n != 3
-        or (orbit.sig_a < 0.05 and orbit.sig_q < 0.05 and orbit.sig_e < 0.05 and orbit.sig_i < 0.5 and orbit.e < 0.5),
+        "orbit-quality": not (n == 3 and arc < 15 and rms > 0.25 and not sufficient),
     }
 
 
 def tno_window(mjd):
-    """Some span of fewer than 30 nights holds at least 8 rows on at least 6 nights."""
+    """Some span whose first and last nights are fewer than 30 nights apart holds at least 8 rows on at least 6 nights."""
     nights, per = np.unique(night(mjd), return_counts=True)
     for i in range(len(nights)):
         k = np.searchsorted(nights, nights[i] + 30)  # the widest span starting at night i

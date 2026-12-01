@@ -44,11 +44,18 @@ class Layup:
         where = np.rec.fromarrays([np.asarray(stn, "<U10"), et], names=("stn", "et"))
         return et, self.observatory.obscodes_to_barycentric(where)
 
-    def fit(self, rows):
-        """Fit one linkage (FIT_COLUMNS; rmsRA/rmsDec are the weights, arcsec). None if the fit does not converge."""
+    def fit(self, rows, start=None):
+        """Fit one linkage (FIT_COLUMNS; rmsRA/rmsDec are the weights, arcsec), from layup's own starting orbit or
+        from start (an Orbit). None if the fit does not converge."""
         et, pos = self._where(rows.obsTime, rows.stn)
         data = rfn.merge_arrays([rfn.append_fields(rows, "et", et, usemask=False), pos], flatten=True, usemask=False)
-        res = _orbitfit(data.view(np.recarray), self.cache_dir, "trkSub", weight_data="supplied")
+        res = _orbitfit(
+            data.view(np.recarray),
+            self.cache_dir,
+            "trkSub",
+            weight_data="supplied",
+            initial_guess=None if start is None else start.fit,
+        )
         if res["flag"][0] != 0:
             return None
         k = convert(res, "KEP", cache_dir=self.cache_dir, primary_id_column_name="trkSub")[0]

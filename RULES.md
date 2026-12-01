@@ -51,9 +51,8 @@ days. An **apparition** is a run of nights with no gap longer than 237 nights be
 | `apparitions` | all | 1 apparition; or 2, with the larger ≥ 3 nights and the smaller ≥ 2; or 3–4, with the largest ≥ 3 nights; or 5+, with the largest ≥ 3 nights or the second largest ≥ 2 |
 | `fit` | all | the orbit fit converges |
 | `chi2` | all | χ²/dof ≤ 2 (dof at least 1) |
-| `rms` | all | not (rms > 0.25″ with either exactly 3 nights and arc < 15 days, or more than 3 nights and arc < 10 days), where rms is √(mean of ΔRA·cos Dec² + ΔDec²) over the rows |
-| `three-night-orbit` | all | for exactly 3 nights: σ(a) < 0.05 au, σ(q) < 0.05 au, σ(e) < 0.05, σ(i) < 0.5° and e < 0.5 (1-σ, from the fit covariance) |
+| `orbit-quality` | all | not (exactly 3 nights, arc < 15 days, rms > 0.25″ **and** the orbit insufficient), where rms is the per-coordinate residual rms, √(mean of (ΔRA·cos Dec² + ΔDec²)/2) over the rows, and the orbit is sufficient when σ(a) < 0.05 au, σ(q) < 0.05 au, σ(e) < 0.05, σ(i) < 0.5° and e < 0.5 (1-σ, from the fit covariance). The MPC rejects only when all hold together. It defines orbit quality only for 3 nights, so with more nights the orbit counts as sufficient and only `fit` can reject. |
 | `support` | not a TNO, exactly 3 tracklet nights | at least 2 single nights, each no more than 10 nights before the first or after the last tracklet night, have a detection within **0.6″** of the position predicted by the fit to the tracklet nights. Distance only: neither the prediction's uncertainty nor the detection's error is used. |
-| `tno-window` | TNO | some span of nights whose first and last nights differ by fewer than 30 holds at least 8 rows on at least 6 nights |
+| `tno-window` | TNO | some span whose first and last nights are fewer than 30 nights apart holds at least 8 rows on at least 6 nights |
 
 A linkage passes if every rule that applies passes.

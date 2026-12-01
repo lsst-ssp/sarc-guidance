@@ -78,10 +78,12 @@ def _evaluate(rows, mjd, index, min_sep, min_duration):
     if sent.sum() == 0:
         res.rules["nights"] = False
         return res
-    orbit = first if tno else _layup.fit(rows[trk]) if trk.sum() >= 3 else None
+    # The tracklet-night fit starts from the all-row orbit: layup's own starting-orbit search can fail on a subset
+    # that fits well (e9e79645 in v13).
+    orbit = first if tno else _layup.fit(rows[trk], first) if trk.sum() >= 3 else None
     rms = np.nan
     if orbit is not None:
-        rms = float(np.sqrt(np.mean(_layup.offsets(orbit, rows[sent]) ** 2)))
+        rms = float(np.sqrt(np.mean(_layup.offsets(orbit, rows[sent]) ** 2) / 2))  # per coordinate
         res.info |= {"a": orbit.a, "e": orbit.e, "chi2dof": orbit.chi2dof, "rms": rms}
     res.rules |= rules.counts(mjd[sent]) | rules.fit(mjd[sent], orbit, rms)
     res.info |= {"nights": len(np.unique(rules.night(mjd[sent]))), "arc": float(np.ptp(mjd[sent]))}

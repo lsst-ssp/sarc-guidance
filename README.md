@@ -47,7 +47,7 @@ used (read it with e.g. `comment_prefix="#"` in polars, `comment="#"` in pandas)
 | `failed` | the identifiers of the rules it failed (see [RULES.md](RULES.md)) |
 | `nights`, `tracklet_nights` | nights tested, and how many of them are tracklets |
 | `arc` | days from first to last observation tested |
-| `a`, `e`, `chi2dof`, `rms` | the fitted orbit, its χ²/dof and its residual rms (arcsec) |
+| `a`, `e`, `chi2dof`, `rms` | the fitted orbit, its χ²/dof and its residual rms per coordinate (arcsec) |
 | `support` | supporting nights found (linkages with exactly three tracklets) |
 
 ### Options
