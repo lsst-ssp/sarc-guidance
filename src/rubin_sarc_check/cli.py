@@ -37,6 +37,12 @@ def main(argv=None):
         help="arcsec between a night's first and last detection for a tracklet (default: %(default)s)",
     )
     p.add_argument(
+        "--min-tracklet-duration",
+        type=float,
+        default=Options.min_tracklet_duration,
+        help="minutes between a night's first and last detection for a tracklet (default: %(default)s)",
+    )
+    p.add_argument(
         "--error-floor",
         type=float,
         default=0.0,
@@ -52,7 +58,7 @@ def main(argv=None):
     from layup.utilities.cache_location import default_cache_dir
 
     data = psv.read(a.psv)
-    opt = Options(a.min_tracklet_sep, a.error_floor, a.missing_error)
+    opt = Options(a.min_tracklet_sep, a.min_tracklet_duration, a.error_floor, a.missing_error)
     try:
         results = check(data, opt, a.cache_dir or default_cache_dir(), a.jobs)
     except ValueError as e:

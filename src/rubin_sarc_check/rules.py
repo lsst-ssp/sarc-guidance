@@ -19,14 +19,19 @@ def sep(ra1, dec1, ra2, dec2):
     return 3600 * np.hypot(dra * np.cos(np.radians(dec1)), np.asarray(dec2) - dec1)
 
 
-def on_tracklet_night(mjd, ra, dec, min_sep):
-    """Rows on tracklet nights: 2+ rows whose first and last (in time) are at least min_sep arcsec apart."""
+def on_tracklet_night(mjd, ra, dec, min_sep, min_duration):
+    """Rows on tracklet nights: 2+ rows whose first and last (in time) are at least min_sep arcsec and
+    min_duration minutes apart."""
     n = night(mjd)
     out = np.zeros(len(n), bool)
     for k in np.unique(n):
         i = np.flatnonzero(n == k)
         i = i[np.argsort(mjd[i])]
-        out[i] = len(i) >= 2 and sep(ra[i[0]], dec[i[0]], ra[i[-1]], dec[i[-1]]) >= min_sep
+        out[i] = (
+            len(i) >= 2
+            and sep(ra[i[0]], dec[i[0]], ra[i[-1]], dec[i[-1]]) >= min_sep
+            and (mjd[i[-1]] - mjd[i[0]]) * 1440 >= min_duration
+        )
     return out
 
 

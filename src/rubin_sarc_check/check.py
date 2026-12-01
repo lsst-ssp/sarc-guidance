@@ -14,6 +14,7 @@ from .psv import mjd_utc
 @dataclass
 class Options:
     min_tracklet_sep: float = 1.2  # arcsec
+    min_tracklet_duration: float = 0.0  # minutes
     error_floor: float = 0.0  # arcsec, added in quadrature to the fit weights
     missing_error: float | None = None  # arcsec, the fit weight of a blank rmsRA/rmsDec; None: a blank is an error
 
@@ -53,7 +54,7 @@ def check(psv, opt, cache_dir, jobs=1):
     rows = np.rec.fromarrays([w.get(c, d[c]) for c in FIT_COLUMNS], names=FIT_COLUMNS)
     mjd = mjd_utc(d.obsTime)
     index = [np.flatnonzero(d.trkSub == t) for t in dict.fromkeys(d.trkSub)]
-    tasks = [(rows[i], mjd[i], i, opt.min_tracklet_sep) for i in index]
+    tasks = [(rows[i], mjd[i], i, opt.min_tracklet_sep, opt.min_tracklet_duration) for i in index]
     ctx = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(jobs, mp_context=ctx, initializer=_start, initargs=(cache_dir,)) as pool:
         return list(pool.map(_evaluate, *zip(*tasks, strict=True)))
@@ -67,9 +68,9 @@ def _start(cache_dir):
     _layup = Layup(cache_dir)
 
 
-def _evaluate(rows, mjd, index, min_sep):
+def _evaluate(rows, mjd, index, min_sep, min_duration):
     """One linkage: rows (FIT_COLUMNS, fit weights), their MJDs (UTC), their indices into the file."""
-    trk = rules.on_tracklet_night(mjd, rows.ra, rows.dec, min_sep)
+    trk = rules.on_tracklet_night(mjd, rows.ra, rows.dec, min_sep, min_duration)
     first = _layup.fit(rows)  # all rows: decides TNO or not
     tno = rules.is_tno(first)
     sent = np.ones(len(rows), bool) if tno else trk

@@ -17,8 +17,9 @@ statement, and `src/rubin_sarc_check/` implements it. Each rule has an identifie
 
 - A row's **night** is `floor(MJD_UTC - 0.5)`: nights run from noon to noon UTC.
 - A **tracklet night** is a night with two or more detections whose first and last detections (in time) are at
-  least **1.2″** apart on the sky (`--min-tracklet-sep`).
-- Every other night is a **single night**: one detection, or several detections within 1.2″ of each other.
+  least **1.2″** apart on the sky (`--min-tracklet-sep`) and at least a given time apart (`--min-tracklet-duration`,
+  minutes; default 0, no limit).
+- Every other night is a **single night**: one detection, or several detections closer than those limits.
 
 ## Which rules apply: TNO or not
 
