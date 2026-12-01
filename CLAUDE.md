@@ -7,5 +7,6 @@
 - Code style: assume inputs are well formed and fail fast; no workarounds for malformed data. Keep functions small
   and simple.
 - Tests: a few end-to-end tests of likely real problems, not exhaustive per-function unit tests.
-- Never change a measurement: the checker reads values and writes rows verbatim; error floors and missing-error
-  weights affect only the orbit fit.
+- Never change a measurement: the checker writes rows as read, except that the error floor is added in quadrature to
+  rmsRA/rmsDec (and rmsCorr rescaled to keep the covariance). A blank stays blank: the floor never fills one, and the
+  missing-error weight affects only the orbit fit.

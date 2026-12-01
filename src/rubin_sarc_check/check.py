@@ -15,7 +15,7 @@ from .psv import mjd_utc
 class Options:
     min_tracklet_sep: float = 1.2  # arcsec
     min_tracklet_duration: float = 0.0  # minutes
-    error_floor: float = 0.0  # arcsec, added in quadrature to the fit weights
+    error_floor: float = 0.01  # arcsec, added in quadrature to rmsRA/rmsDec (fit weights and the rows written)
     missing_error: float | None = None  # arcsec, the fit weight of a blank rmsRA/rmsDec; None: a blank is an error
 
 

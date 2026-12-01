@@ -72,8 +72,8 @@ def main(argv=None):
     p.add_argument(
         "--error-floor",
         type=float,
-        default=0.0,
-        help="arcsec added in quadrature to rmsRA/rmsDec for the fit (default: none)",
+        default=Options.error_floor,
+        help="arcsec added in quadrature to rmsRA/rmsDec, in the fit and in --psv-out (default: %(default)s)",
     )
     p.add_argument(
         "--missing-error",
@@ -111,7 +111,7 @@ def main(argv=None):
                     | r.info
                 )
     if a.psv_out:
-        psv.write(a.psv_out, data, [i for r in passed for i in r.rows])
+        psv.write(a.psv_out, data, [i for r in passed for i in r.rows], opt.error_floor)
     return 0 if len(passed) == len(results) else 1
 
 

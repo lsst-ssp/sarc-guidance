@@ -1,4 +1,4 @@
-"""ADES PSV in and out. Rows are written back exactly as read."""
+"""ADES PSV in and out. Rows are written back as read, except for the error floor (write)."""
 
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -30,11 +30,28 @@ def read(path):
     return Psv(lines[: k + 1], rows, np.rec.fromarrays(cols, names=names))
 
 
-def write(path, psv, rows):
-    """Write the header and the given data rows (indices), in file order."""
+def write(path, psv, rows, error_floor):
+    """Write the header and the given data rows (indices), in file order, with error_floor (arcsec) added in
+    quadrature to rmsRA and rmsDec and rmsCorr rescaled to keep the covariance. Blank values stay blank."""
+    names = list(psv.data.dtype.names)
     with open(path, "w") as f:
         f.writelines(psv.head)
-        f.writelines(psv.lines[i] for i in sorted(rows))
+        f.writelines(with_floor(psv.lines[i], names, error_floor) for i in sorted(rows))
+
+
+def with_floor(line, names, floor):
+    cells = line.rstrip("\n").split("|")
+    cell = {n: c.strip() for n, c in zip(names, cells, strict=True)}
+    old = {n: float(cell[n]) for n in ("rmsRA", "rmsDec") if cell[n]}
+    if floor == 0 or not old:
+        return line
+    new = {n: np.hypot(v, floor) for n, v in old.items()}
+    if cell.get("rmsCorr") and len(old) == 2:
+        new["rmsCorr"] = float(cell["rmsCorr"]) * old["rmsRA"] * old["rmsDec"] / (new["rmsRA"] * new["rmsDec"])
+    for n, v in new.items():
+        k = names.index(n)
+        cells[k] = f"{v:.4f}".rjust(len(cells[k]))
+    return "|".join(cells) + "\n"
 
 
 def mjd_utc(obs_time):

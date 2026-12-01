@@ -33,8 +33,10 @@
   ```
 
   The tests fit orbits, so they need layup's ephemeris data (downloaded on first use).
+- `--missing-error ARCSEC` fits rows with a blank rmsRA/rmsDec with that weight instead of stopping (the written
+  rows stay blank). It too is in `--help` but not in the README.
 - `--psv-out FILE` writes the rows to submit to the MPC (passing linkages only; single detections left out except
-  for TNOs; rows copied unchanged). It is in `--help` but deliberately not in the README, so that submitters send
+  for TNOs; rows as read, with the error floor added to rmsRA/rmsDec and rmsCorr rescaled). It is in `--help` but deliberately not in the README, so that submitters send
   their linkages to us rather than straight to the MPC.
 
 ## History

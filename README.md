@@ -55,8 +55,7 @@ It prints each failing linkage with the rules it fails, then a summary, and exit
 | `--report FILE` | | write the per-linkage report |
 | `--jobs N`, `-j N` | all available CPUs | linkages checked in parallel |
 | `--cache-dir DIR` | layup's own | where the ephemeris data is kept |
-| `--missing-error ARCSEC` | none | fit rows with a blank rmsRA/rmsDec with this weight, instead of stopping |
-| `--error-floor ARCSEC` | 0 | add a floor in quadrature to the fit weights |
+| `--error-floor ARCSEC` | 0.01 | systematic error added in quadrature to `rmsRA`/`rmsDec` |
 | `--min-tracklet-sep ARCSEC` | 1.2 | the tracklet rule: first-to-last motion on the night |
 | `--min-tracklet-duration MIN` | 0 | the tracklet rule: first-to-last time on the night |
 

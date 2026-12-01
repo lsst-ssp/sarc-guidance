@@ -10,8 +10,9 @@ statement, and `src/rubin_sarc_check/` implements it. Each rule has an identifie
 - An ADES PSV file (version 2022). Every row is an X05 observation; a linkage is the set of rows sharing a `trkSub`.
 - `rmsRA` and `rmsDec` are required on every row (arcsec; `rmsRA` is the error in RA·cos Dec). A blank value is an
   error unless `--missing-error ARCSEC` is given, which uses that value as the row's weight in the orbit fit.
-- Fit weights are the rows' `rmsRA`/`rmsDec`. `--error-floor ARCSEC` adds a floor in quadrature (default: none).
-  Weights only affect the fit; the checker never changes a value in the file.
+- An error floor (`--error-floor ARCSEC`, default 0.01″) is added in quadrature to `rmsRA` and `rmsDec`, both for the
+  fit weights and in the rows written for submission, where `rmsCorr` is rescaled so the RA–Dec covariance is
+  unchanged (when both are present). A blank value stays blank; nothing else in a row is changed.
 
 ## Nights and tracklets
 
