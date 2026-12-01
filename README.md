@@ -1,36 +1,79 @@
-# Rubin X05 SARC guidance
+# Rubin X05 SARC guidance and linkage checker
 
-Source of <https://lsst-ssp.github.io/sarc-guidance/>: Rubin's implementation of the MPC's SARC process,
-the guidance for community submissions of Rubin (X05) Solar System discoveries to the Minor Planet Center.
+Rubin Observatory reviews community submissions of Rubin (X05) Solar System discoveries before they go to the
+Minor Planet Center, as the MPC's SARC process requires. This repository holds:
 
-- `index.md` is the document. Edit it on `main`; pushing to `main` publishes nothing. To publish, tag a version
-  and push the tag: `git tag v1.2.3 && git push origin v1.2.3`. The site rebuilds from the tag in a minute or two
-  (`.github/workflows/pages.yml`, GitHub's Jekyll build). Only tags `vX.Y.Z` deploy; the Pages environment allows
-  no other ref.
-- `_layouts/default.html` and `assets/style.css` are the page design. The title, the line above it and the
-  byline are in the front matter at the top of `index.md`. The workflow adds the version (the tag) and the date of
-  the tagged commit to the byline. An optional `status:` line (e.g. `status: "Draft"`) is shown before them.
-- No theme and no plugins. To preview locally: `gem install jekyll kramdown-parser-gfm && jekyll serve`.
+- **the guidance**, published at <https://lsst-ssp.github.io/sarc-guidance/>: what we can vet, what to send and how;
+- **`rubin-sarc-check`**, a program that checks your linkages against the same rules we apply, so you can see
+  before you send them which ones will pass.
 
-The document was converted from a Claude Doc on 2026-11-30; this repository is now its source.
+## Check your linkages
 
-## The checker: `rubin-sarc-check`
+### Install
 
-A Python package (`src/rubin_sarc_check`) that checks the linkages in an ADES PSV file against the rules in
-[RULES.md](RULES.md), fitting orbits with [layup](https://github.com/Smithsonian/layup) (which uses ASSIST).
+You need Python 3.11 or later.
 
 ```sh
 pip install git+https://github.com/lsst-ssp/sarc-guidance
+```
+
+The first run downloads about 1.4 GB of planetary ephemeris data used for orbit fitting (by
+[layup](https://github.com/Smithsonian/layup)); `--cache-dir` sets where it goes.
+
+### Prepare your file
+
+- ADES PSV, version 2022, as described in the guidance.
+- One linkage per `trkSub`; X05 observations only.
+- Every row needs `rmsRA` and `rmsDec`.
+- Include the single-detection nights that support a linkage with only three tracklets. The checker uses them as
+  evidence and leaves them out of the file it writes for the MPC.
+
+### Run
+
+```sh
 rubin-sarc-check linkages.psv --report report.csv --psv-out submit.psv --jobs 8
 ```
 
-- Prints each failing linkage with the rules it fails, and a summary; exits 1 if any linkage fails.
-- `--report` writes one CSV line per linkage: the result, TNO or not, the failed rules, and the numbers behind them.
-- `--psv-out` writes the rows to submit to the MPC: the passing linkages, without the single nights that only
-  support a three-tracklet linkage. Rows are copied verbatim.
-- Every row needs `rmsRA` and `rmsDec`; `--missing-error ARCSEC` fits blank ones with that weight instead of
-  stopping. `--error-floor ARCSEC` adds a floor to the fit weights (default none).
-- layup downloads about 1.4 GB of ephemeris data on first use; `--cache-dir` puts it elsewhere.
+It prints each failing linkage with the rules it fails, then a summary, and exits with status 1 if any fails.
 
-Development: `uv venv && uv pip install -e ".[test]" && .venv/bin/pytest` (the tests fit orbits, so they need the
-layup data too).
+- `report.csv`: one line per linkage:
+
+  | Column | Meaning |
+  |---|---|
+  | `result` | pass or fail |
+  | `branch` | `asteroid` or `tno` (which rules applied) |
+  | `failed` | the identifiers of the rules it failed (see [RULES.md](RULES.md)) |
+  | `nights`, `tracklet_nights` | nights tested, and how many of them are tracklets |
+  | `arc` | days from first to last observation tested |
+  | `a`, `e`, `chi2dof`, `rms` | the fitted orbit, its χ²/dof and its residual rms (arcsec) |
+  | `support` | supporting nights found (linkages with exactly three tracklets) |
+
+- `submit.psv`: the rows to submit to the MPC, for the passing linkages only, copied unchanged.
+
+### Options
+
+| Option | Default | |
+|---|---|---|
+| `--report FILE` | | write the per-linkage report |
+| `--psv-out FILE` | | write the rows to submit to the MPC |
+| `--jobs N` | 1 | linkages checked in parallel (use the number of cores) |
+| `--cache-dir DIR` | layup's own | where the ephemeris data is kept |
+| `--missing-error ARCSEC` | none | fit rows with a blank rmsRA/rmsDec with this weight, instead of stopping |
+| `--error-floor ARCSEC` | 0 | add a floor in quadrature to the fit weights |
+| `--min-tracklet-sep ARCSEC` | 1.2 | the tracklet rule: first-to-last motion on the night |
+| `--min-tracklet-duration MIN` | 0 | the tracklet rule: first-to-last time on the night |
+
+Change the last two only to explore. The guidance's rules use the defaults.
+
+## The rules
+
+[RULES.md](RULES.md) states every rule exactly, with the identifier the report uses. The guidance states them in
+prose.
+
+## Questions
+
+Open an issue in this repository, or contact Rubin's SARC contact through the form linked in the guidance.
+
+## License
+
+BSD 3-Clause; see [LICENSE](LICENSE).
