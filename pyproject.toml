@@ -8,6 +8,8 @@ version = "0.1.0"
 description = "Check linkages of Rubin (X05) detections against Rubin's SARC criteria for MPC submission"
 readme = "README.md"
 requires-python = ">=3.11"
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
 dependencies = ["layup==1.1.0", "numpy"]
 
 [project.optional-dependencies]

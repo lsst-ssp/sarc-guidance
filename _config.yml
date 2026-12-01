@@ -9,6 +9,7 @@ kramdown:
     disable: true
 exclude:
   - README.md
+  - LICENSE
   - RULES.md
   - CLAUDE.md
   - pyproject.toml
