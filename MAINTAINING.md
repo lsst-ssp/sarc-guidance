@@ -49,7 +49,8 @@
   rows stay blank). It too is in `--help` but not in the README.
 - `--psv-out FILE` writes the rows to submit to the MPC (passing linkages only; single detections left out except
   for TNOs; rows as read, with the error floor added to rmsRA/rmsDec and rmsCorr rescaled; the header gains a
-  `! line Checked by rubin-sarc-check …` comment). It is in `--help` but deliberately not in the README, so that submitters send
+  `! line Checked by rubin-sarc-check …` comment). Passing TNOs go to a second file, the same name with `.tno` before
+  the extension, for the MPC's TNO queue; a part with no passing linkages is not written. It is in `--help` but deliberately not in the README, so that submitters send
   their linkages to us rather than straight to the MPC.
 
 ## History

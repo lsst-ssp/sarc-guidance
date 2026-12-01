@@ -69,6 +69,10 @@ either bound with a ≥ 30 au, or unbound with the object at least 30 au from th
   three-tracklet linkage (rule `support`).
 - **TNO:** all rows.
 
+The rows to submit are written in two files (`--psv-out`): the non-TNO linkages, and the TNOs separately (`.tno`
+before the extension), for the MPC's TNO queue. Each keeps the input's header and carries the checker's stamp, which
+says which part the file holds.
+
 All the rules below are evaluated on these rows, with the orbit fitted to them (for a TNO, the fit to all rows).
 
 ## Rules

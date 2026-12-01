@@ -50,7 +50,11 @@ def main(argv=None):
     p.add_argument("psv", help="ADES PSV file of X05 observations, one linkage per trkSub")
     p.add_argument("--report", help="write a per-linkage CSV report here")
     # Listed in --help but not in the README: submissions go to Rubin first, not straight to the MPC (MAINTAINING.md).
-    p.add_argument("--psv-out", help="write the rows to submit to the MPC (passing linkages only) here")
+    p.add_argument(
+        "--psv-out",
+        help="write the rows to submit to the MPC here: passing non-TNO linkages; passing TNOs go to the same name "
+        "with .tno before the extension, for the MPC's TNO queue",
+    )
     p.add_argument(
         "--jobs",
         "-j",
@@ -150,9 +154,19 @@ def main(argv=None):
                     | r.info
                 )
     if a.psv_out:
-        psv.write(
-            a.psv_out, data, [i for r in passed for i in r.rows], opt.error_floor, opt.mag_floor, f"Checked by {stamp}"
+        out = Path(a.psv_out)
+        parts = (
+            (out, False, "non-TNO linkages"),
+            (out.with_name(f"{out.stem}.tno{out.suffix}"), True, "TNO linkages (a >= 30 au, or unbound at >= 30 au)"),
         )
+        for path, tno, what in parts:
+            chosen = [r for r in passed if r.tno == tno]
+            if not chosen:  # an ADES file with no data rows is rejected: none is written
+                print(f"{path}: no passing {what}; not written")
+                continue
+            rows = [i for r in chosen for i in r.rows]
+            psv.write(path, data, rows, opt.error_floor, opt.mag_floor, f"Checked by {stamp}; this file: {what}")
+            print(f"{path}: {len(chosen)} {what}, {len(rows)} rows")
     return 0 if len(passed) == len(results) else 1
 
 
