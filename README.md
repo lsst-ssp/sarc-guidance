@@ -25,8 +25,9 @@ The first run downloads about 1.4 GB of planetary ephemeris data used for orbit 
 - ADES PSV, version 2022, as described in the guidance.
 - One linkage per `trkSub`; X05 observations only.
 - Every row needs `rmsRA` and `rmsDec`.
-- Include the single-detection nights that support a linkage with only three tracklets. The checker uses them as
-  evidence and leaves them out of the file it writes for the MPC.
+- Keep every single detection you believe belongs to the object. The MPC may not accept them at present, but we
+  use them to verify the linkage. The checker leaves them out of the file it writes for the MPC (except for TNOs,
+  whose single detections are submitted).
 
 ### Run
 
