@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import psv
+from . import fileformat, psv
 from .check import Options, check
 from .version import describe
 
@@ -81,26 +81,53 @@ def main(argv=None):
         type=float,
         help="arcsec: fit rows with a blank rmsRA/rmsDec with this weight (default: a blank is an error)",
     )
+    p.add_argument(
+        "--mag-floor",
+        type=float,
+        default=Options.mag_floor,
+        help="mag added in quadrature to rmsMag in --psv-out (default: %(default)s)",
+    )
+    p.add_argument(
+        "--any-obssubid",
+        action="store_true",
+        help="accept any LSST-<A>-<B>-<id> or X05-... obsSubID, not only the six Rubin data products",
+    )
+    p.add_argument(
+        "--rubin-submitter",
+        action="store_true",
+        help="allow the submitter 'V. Rubin LSST' (Rubin's own program code), for checking Rubin's own batches",
+    )
     p.add_argument("--version", action="version", version=describe())
     a = p.parse_args(argv)
 
     from layup.utilities.cache_location import default_cache_dir
 
     data = psv.read(a.psv)
-    opt = Options(a.min_tracklet_sep, a.min_tracklet_duration, a.error_floor, a.missing_error)
+    opt = Options(
+        min_tracklet_sep=a.min_tracklet_sep,
+        min_tracklet_duration=a.min_tracklet_duration,
+        error_floor=a.error_floor,
+        mag_floor=a.mag_floor,
+        missing_error=a.missing_error,
+    )
     jobs = a.jobs or available_cpus()
     # The code and every setting that affects the result, at the top of every output.
     settings = (
-        f"--error-floor {opt.error_floor} --min-tracklet-sep {opt.min_tracklet_sep} "
+        f"--error-floor {opt.error_floor} --mag-floor {opt.mag_floor} --min-tracklet-sep {opt.min_tracklet_sep} "
         f"--min-tracklet-duration {opt.min_tracklet_duration}"
         + (f" --missing-error {opt.missing_error}" if opt.missing_error is not None else "")
+        + (" --any-obssubid" if a.any_obssubid else "")
+        + (" --rubin-submitter" if a.rubin_submitter else "")
     )
     stamp = f"{describe()} {settings}"
     print(f"{stamp} --jobs {jobs}")
     try:
+        for w in fileformat.validate(data, a.any_obssubid, a.rubin_submitter):
+            print(f"WARNING: {w}")
         results = check(data, opt, a.cache_dir or default_cache_dir(), jobs)
-    except ValueError as e:
-        sys.exit(f"rubin-sarc-check: {e}")
+    except ValueError as e:  # a format problem, or a blank error without --missing-error
+        print(f"rubin-sarc-check: {e}", file=sys.stderr)
+        return 2
 
     for r in results:
         if not r.passed:
@@ -123,7 +150,9 @@ def main(argv=None):
                     | r.info
                 )
     if a.psv_out:
-        psv.write(a.psv_out, data, [i for r in passed for i in r.rows], opt.error_floor, f"Checked by {stamp}")
+        psv.write(
+            a.psv_out, data, [i for r in passed for i in r.rows], opt.error_floor, opt.mag_floor, f"Checked by {stamp}"
+        )
     return 0 if len(passed) == len(results) else 1
 
 

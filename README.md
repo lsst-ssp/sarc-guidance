@@ -22,8 +22,10 @@ The first run downloads about 1.4 GB of planetary ephemeris data used for orbit 
 
 ### Prepare your file
 
-- ADES PSV, version 2022, as described in the guidance.
-- One linkage per `trkSub`; X05 observations only.
+- ADES PSV, version 2022, with the header, columns and precision the guidance asks for (the checker tests all of
+  it first, and stops at the first problem, saying what and where).
+- One linkage per `trkSub`; X05 observations only; each row's `obsSubID` names its Rubin data product.
+- Errors as published, with no floor added: we add the systematic floors ourselves.
 - Every row needs `rmsRA` and `rmsDec`.
 - Keep every single detection you believe belongs to the object. The MPC may not accept them at present, but we
   use them to verify the linkage.
@@ -58,6 +60,7 @@ used (read it with e.g. `comment_prefix="#"` in polars, `comment="#"` in pandas)
 | `--jobs N`, `-j N` | all available CPUs | linkages checked in parallel |
 | `--cache-dir DIR` | layup's own | where the ephemeris data is kept |
 | `--error-floor ARCSEC` | 0.01 | systematic error added in quadrature to `rmsRA`/`rmsDec` |
+| `--mag-floor MAG` | 0.01 | systematic error added in quadrature to `rmsMag` |
 | `--min-tracklet-sep ARCSEC` | 1.2 | the tracklet rule: first-to-last motion on the night |
 | `--min-tracklet-duration MIN` | 0 | the tracklet rule: first-to-last time on the night |
 | `--version` | | print the version and the commit it was built from |

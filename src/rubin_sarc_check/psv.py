@@ -30,14 +30,14 @@ def read(path):
     return Psv(lines[: k + 1], rows, np.rec.fromarrays(cols, names=names))
 
 
-def write(path, psv, rows, error_floor, comment):
+def write(path, psv, rows, error_floor, mag_floor, comment):
     """Write the header, with comment as a "! line" of its "# comment" block, and the given data rows (indices) in
-    file order, with error_floor (arcsec) added in quadrature to rmsRA and rmsDec and rmsCorr rescaled to keep the
-    covariance. Blank values stay blank."""
+    file order, with error_floor (arcsec) added in quadrature to rmsRA and rmsDec, rmsCorr rescaled to keep the
+    covariance, and mag_floor (mag) added in quadrature to rmsMag. Blank values stay blank."""
     names = list(psv.data.dtype.names)
     with open(path, "w") as f:
         f.writelines(with_comment(psv.head, comment))
-        f.writelines(with_floor(psv.lines[i], names, error_floor) for i in sorted(rows))
+        f.writelines(with_floor(psv.lines[i], names, error_floor, mag_floor) for i in sorted(rows))
 
 
 def with_comment(head, comment):
@@ -52,13 +52,15 @@ def with_comment(head, comment):
     return head[:end] + [line] + head[end:]
 
 
-def with_floor(line, names, floor):
+def with_floor(line, names, floor, mag_floor):
     cells = line.rstrip("\n").split("|")
     cell = {n: c.strip() for n, c in zip(names, cells, strict=True)}
     old = {n: float(cell[n]) for n in ("rmsRA", "rmsDec") if cell[n]}
-    if floor == 0 or not old:
-        return line
     new = {n: np.hypot(v, floor) for n, v in old.items()}
+    if cell.get("rmsMag"):
+        new["rmsMag"] = np.hypot(float(cell["rmsMag"]), mag_floor)
+    if (floor == 0 and mag_floor == 0) or not new:
+        return line
     if cell.get("rmsCorr") and len(old) == 2:
         new["rmsCorr"] = float(cell["rmsCorr"]) * old["rmsRA"] * old["rmsDec"] / (new["rmsRA"] * new["rmsDec"])
     for n, v in new.items():

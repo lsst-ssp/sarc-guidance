@@ -10,9 +10,43 @@ statement, and `src/rubin_sarc_check/` implements it. Each rule has an identifie
 - An ADES PSV file (version 2022). Every row is an X05 observation; a linkage is the set of rows sharing a `trkSub`.
 - `rmsRA` and `rmsDec` are required on every row (arcsec; `rmsRA` is the error in RA·cos Dec). A blank value is an
   error unless `--missing-error ARCSEC` is given, which uses that value as the row's weight in the orbit fit.
-- An error floor (`--error-floor ARCSEC`, default 0.01″) is added in quadrature to `rmsRA` and `rmsDec`, both for the
-  fit weights and in the rows written for submission, where `rmsCorr` is rescaled so the RA–Dec covariance is
-  unchanged (when both are present). A blank value stays blank; nothing else in a row is changed.
+- Errors are sent as published. An error floor (`--error-floor ARCSEC`, default 0.01″) is added in quadrature to
+  `rmsRA` and `rmsDec`, both for the fit weights and in the rows written for submission, where `rmsCorr` is rescaled
+  so the RA–Dec covariance is unchanged (when both are present); `--mag-floor MAG` (default 0.01 mag) is added in
+  quadrature to `rmsMag` in the rows written. A blank value stays blank; nothing else in a row is changed.
+
+## File format
+
+Checked before anything else (`src/rubin_sarc_check/fileformat.py`); the first problem stops the run (exit status 2).
+
+**Header**
+
+| Block | Required |
+|---|---|
+| first line | `# version=2022` |
+| `# observatory` | `! mpcCode X05` and `! name Vera C. Rubin Observatory` |
+| `# submitter` | `! name` and `! institution`; the name must not be `V. Rubin LSST`, Rubin's own program code (`--rubin-submitter` allows it, for Rubin's own batches) |
+| `# observers` | `! name Vera C. Rubin Observatory` |
+| `# measurers` | at least one `! name` |
+| `# telescope` | `! design Modified Paul-Baker`, `! aperture 8.4`, `! detector CCD`, `! name Simonyi Survey Telescope - LSSTCam` |
+| `# software` | `! astrometry LSST Science Pipelines`, `! photometry LSST Science Pipelines`, and `! objectDetection` |
+| `# fundingSource` | present, with a value |
+| `# comment` | at least one `! line` |
+
+**Columns and values**
+
+- Required columns: trkSub, mode, stn, obsTime, ra, dec, rmsRA, rmsDec, astCat, mag, rmsMag, band, photCat, obsSubID;
+  `rmsCorr` is optional. Only rmsCorr, mag, rmsMag (and rmsRA/rmsDec, see Input) may be blank.
+- mode `CCD`, stn `X05`, astCat `Gaia3`, photCat `LSST2502`, band one of `Lu Lg Lr Li Lz Ly`; trkSub 1 to 8
+  characters.
+- Exact precision: obsTime `YYYY-MM-DDTHH:MM:SS.sssZ`; ra, dec 8 decimals; rmsRA, rmsDec, rmsCorr 4; mag 3;
+  rmsMag 4.
+- ra in [0, 360), dec in [−90, 90]; obsTime from 2024-10-01 (before DP1's first observations) to now; rmsRA,
+  rmsDec, rmsMag positive.
+- obsSubID `LSST-<product>-<digits>` with product DP1-DS, DP1-S, DP2-DS, DP2-S, AP-DS or AP-S (`--any-obssubid`
+  accepts any `LSST-<A>-<B>-<digits>` or `X05-...`); no obsSubID twice.
+- The median rmsRA and rmsDec must lie in 0.001–10″ and the median rmsMag in 0.0001–2 mag; outside, the column is
+  in the wrong unit. Rows with rmsRA or rmsDec above 0.4″, or rmsMag above 1 mag, are reported as warnings.
 
 ## Nights and tracklets
 
@@ -53,6 +87,7 @@ days. An **apparition** is a run of nights with no gap longer than 237 nights be
 | `chi2` | all | χ²/dof ≤ 2 (dof at least 1) |
 | `orbit-quality` | all | not (exactly 3 nights, arc < 15 days, rms > 0.25″ **and** the orbit insufficient), where rms is the per-coordinate residual rms, √(mean of (ΔRA·cos Dec² + ΔDec²)/2) over the rows, and the orbit is sufficient when σ(a) < 0.05 au, σ(q) < 0.05 au, σ(e) < 0.05, σ(i) < 0.5° and e < 0.5 (1-σ, from the fit covariance). The MPC rejects only when all hold together. It defines orbit quality only for 3 nights, so with more nights the orbit counts as sufficient and only `fit` can reject. |
 | `support` | not a TNO, exactly 3 tracklet nights | at least 2 single nights, each no more than 10 nights before the first or after the last tracklet night, have a detection within **0.6″** of the position predicted by the fit to the tracklet nights. Distance only: neither the prediction's uncertainty nor the detection's error is used. |
+| `duplicate-time` | all | no two of the linkage's rows (single nights included) in the same second (almost always a deblender parent and its child) |
 | `tno-window` | TNO | some span whose first and last nights are fewer than 30 nights apart holds at least 8 rows on at least 6 nights |
 
 A linkage passes if every rule that applies passes.

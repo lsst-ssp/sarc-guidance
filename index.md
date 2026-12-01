@@ -68,19 +68,21 @@ Please send observations as ADES PSV (version 2022), using values copied from th
 | --- | --- |
 | trkSub | For new objects: up to 8 characters, unique to you (use a personal prefix), never reused for a different object. Use provID or permID for known objects. |
 | mode, stn | CCD, X05 |
-| obsTime | Exposure midpoint in UTC, to the millisecond, with a trailing Z. The Rubin catalogs give midpointMjdTai, so convert TAI to UTC properly (for example with astropy); treating TAI as UTC is a 37-second error and will be rejected. |
-| ra, dec | Decimal degrees, as in the catalog |
-| rmsRA, rmsDec | Arcseconds (catalog errors × 3600); rmsRA is the RA·cos(dec) error. Add a 0.01″ floor in quadrature. |
-| rmsCorr | ra\_dec\_Cov / (raErr · decErr); blank if unavailable |
+| obsTime | Exposure midpoint in UTC, to the millisecond, with a trailing Z (YYYY-MM-DDTHH:MM:SS.sssZ). The Rubin catalogs give midpointMjdTai, so convert TAI to UTC properly (for example with astropy); treating TAI as UTC is a 37-second error and will be rejected. |
+| ra, dec | Decimal degrees, as in the catalog, with exactly 8 decimals |
+| rmsRA, rmsDec | Arcseconds (catalog errors × 3600), as published, with exactly 4 decimals; rmsRA is the RA·cos(dec) error. Don't add a floor: we add the systematic error floor ourselves. |
+| rmsCorr | ra\_dec\_Cov / (raErr · decErr), with exactly 4 decimals; blank if unavailable |
 | astCat | Gaia3 |
-| mag, rmsMag | PSF magnitude and its error, with a 0.01 mag floor in quadrature |
+| mag, rmsMag | PSF magnitude and its error, as published, with exactly 3 and 4 decimals. Don't add a floor: we add it ourselves. |
 | band | Lu, Lg, Lr, Li, Lz or Ly (not plain letters) |
 | photCat | LSST2502 |
-| obsSubID | The Rubin source id with its data product, as LSST-\<product>-\<id> (for example LSST-AP-DS-170046089977660741 or LSST-DP2-DS-…). Strongly recommended: it lets us match each row to its source. |
+| obsSubID | The Rubin source id with its data product, as LSST-\<product>-\<id>, where the product is one of DP1-DS, DP1-S, DP2-DS, DP2-S (DiaSources and Sources of Data Previews 1 and 2), AP-DS or AP-S (the alert-production DiaSources and Sources). For example LSST-AP-DS-170046089977660741. Required: it lets us match each row to its source. |
 
 </div>
 
 Leave a value blank if it wasn't measured; **never** fill in an estimate.
+
+You can check a file against these requirements and the linkage rules above with our checker, [rubin-sarc-check](https://github.com/lsst-ssp/sarc-guidance#check-your-linkages).
 
 **Example** (real Rubin DP2 detections under placeholder trkSubs. AA00001 follows the first rule: four nights with two detections each, over 7 days. AA00002 is a TNO, a ≈ 40 au, and follows the second: 10 detections on 6 nights within 15 days, two of them single-detection nights):
 
@@ -106,25 +108,27 @@ Leave a value blank if it wasn't measured; **never** fill in an estimate.
 ! photometry LSST Science Pipelines
 ! objectDetection example-linker v1.0
 # fundingSource National Science Foundation; Department of Energy
-trkSub |mode|stn|obsTime                 |ra         |dec        |rmsRA |rmsDec|rmsCorr|astCat|mag   |rmsMag|band|photCat |obsSubID
-AA00001| CCD|X05|2025-11-15T01:57:09.545Z|  4.0307423|-39.7081807|0.0257|0.0305|-0.0872| Gaia3|22.942|0.0383|  Lg|LSST2502|LSST-DP2-S-746067029673903933
-AA00001| CCD|X05|2025-11-15T03:19:44.885Z|  4.0329661|-39.6892112|0.0536|0.0555| 0.1652| Gaia3|22.414|0.0618|  Li|LSST2502|LSST-DP2-S-746067043875293136
-AA00001| CCD|X05|2025-11-17T02:40:03.120Z|  4.1507268|-39.0338154|0.0391|0.0450| 0.0706| Gaia3|22.960|0.0451|  Lg|LSST2502|LSST-DP2-S-746075835949647047
-AA00001| CCD|X05|2025-11-17T03:00:55.955Z|  4.1515358|-39.0289178|0.0878|0.0650|-0.1456| Gaia3|22.239|0.0677|  Li|LSST2502|LSST-DP2-S-746075838634002599
-AA00001| CCD|X05|2025-11-19T03:05:02.806Z|  4.3051172|-38.3509492|0.0803|0.0772|-0.3732| Gaia3|22.878|0.0856|  Lg|LSST2502|LSST-DP2-S-746084616498577866
-AA00001| CCD|X05|2025-11-19T04:20:21.092Z|  4.3090756|-38.3329105|0.1952|0.2076|-0.1800| Gaia3|22.060|0.0471|  Li|LSST2502|LSST-DP2-S-746084628980827940
-AA00001| CCD|X05|2025-11-22T02:50:42.155Z|  4.5958761|-37.3182063|0.0291|0.0287| 0.1351| Gaia3|22.654|0.0345|  Lg|LSST2502|LSST-DP2-S-746097819760200598
-AA00001| CCD|X05|2025-11-22T03:16:00.870Z|  4.5975916|-37.3119951|0.0471|0.0457| 0.2595| Gaia3|22.147|0.0539|  Li|LSST2502|LSST-DP2-S-746097823786730637
-AA00002| CCD|X05|2025-07-05T08:40:56.216Z|300.3606743|-31.8928289|0.0925|0.0785|-0.2539| Gaia3|22.271|0.0964|  Li|LSST2502|LSST-DP2-S-745482179134881991
-AA00002| CCD|X05|2025-07-05T09:15:09.492Z|300.3600129|-31.8930667|0.7409|0.7157|-0.0517| Gaia3|22.286|0.1733|  Lz|LSST2502|LSST-DP2-S-745482185577332912
-AA00002| CCD|X05|2025-07-07T03:03:43.727Z|300.3079245|-31.9065234|0.1260|0.1282| 0.2364| Gaia3|22.132|0.1698|  Lz|LSST2502|LSST-DP2-S-745490919698466501
-AA00002| CCD|X05|2025-07-08T01:18:33.239Z|300.2799132|-31.9136081|0.1272|0.1253|-0.0517| Gaia3|22.275|0.2133|  Lz|LSST2502|LSST-DP2-S-745495291195556367
-AA00002| CCD|X05|2025-07-08T01:55:05.222Z|300.2791449|-31.9137623|0.3969|0.4411| 0.3713| Gaia3|22.023|0.1516|  Li|LSST2502|LSST-DP2-S-745495297638007113
-AA00002| CCD|X05|2025-07-14T08:33:18.077Z|300.0865763|-31.9596475|0.1675|0.1402| 0.3450| Gaia3|22.232|0.1824|  Lz|LSST2502|LSST-DP2-S-745521756596865440
-AA00002| CCD|X05|2025-07-18T08:14:55.183Z|299.9624349|-31.9865719|0.2466|0.2708|-0.6796| Gaia3|22.392|0.1063|  Li|LSST2502|LSST-DP2-S-745539336406043189
-AA00002| CCD|X05|2025-07-18T08:56:02.817Z|299.9615438|-31.9867589|0.0865|0.0894|-0.2340| Gaia3|22.725|0.1220|  Lr|LSST2502|LSST-DP2-S-745539343519582153
-AA00002| CCD|X05|2025-07-20T08:42:19.746Z|299.8993363|-31.9995540|0.0816|0.0940|-0.0787| Gaia3|23.265|0.1192|  Lg|LSST2502|LSST-DP2-S-745548135459194828
-AA00002| CCD|X05|2025-07-20T09:16:02.090Z|299.8985367|-31.9996531|0.0686|0.0701|-0.0134| Gaia3|22.540|0.0965|  Lr|LSST2502|LSST-DP2-S-745548141901646255
+# comment
+! line Rubin DP2 Sources
+trkSub |mode|stn|obsTime                 |ra          |dec         |rmsRA |rmsDec|rmsCorr|astCat|mag   |rmsMag|band|photCat |obsSubID
+AA00001| CCD|X05|2025-11-15T01:57:09.545Z|  4.03074230|-39.70818066|0.0215|0.0270|-0.1025| Gaia3|22.942|0.0423|  Lg|LSST2502|LSST-DP2-S-746067029673903933
+AA00001| CCD|X05|2025-11-15T03:19:44.885Z|  4.03296607|-39.68921123|0.0518|0.0537| 0.1712| Gaia3|22.414|0.0705|  Li|LSST2502|LSST-DP2-S-746067043875293136
+AA00001| CCD|X05|2025-11-17T02:40:03.120Z|  4.15072679|-39.03381539|0.0365|0.0427| 0.0752| Gaia3|22.960|0.0505|  Lg|LSST2502|LSST-DP2-S-746075835949647047
+AA00001| CCD|X05|2025-11-17T03:00:55.955Z|  4.15153583|-39.02891777|0.0866|0.0634|-0.1484| Gaia3|22.239|0.0786|  Li|LSST2502|LSST-DP2-S-746075838634002599
+AA00001| CCD|X05|2025-11-19T03:05:02.806Z|  4.30511724|-38.35094916|0.0791|0.0758|-0.3794| Gaia3|22.878|0.0998|  Lg|LSST2502|LSST-DP2-S-746084616498577866
+AA00001| CCD|X05|2025-11-19T04:20:21.092Z|  4.30907561|-38.33291049|0.1947|0.2072|-0.1805| Gaia3|22.060|0.0527|  Li|LSST2502|LSST-DP2-S-746084628980827940
+AA00001| CCD|X05|2025-11-22T02:50:42.155Z|  4.59587613|-37.31820629|0.0255|0.0250| 0.1563| Gaia3|22.654|0.0376|  Lg|LSST2502|LSST-DP2-S-746097819760200598
+AA00001| CCD|X05|2025-11-22T03:16:00.870Z|  4.59759156|-37.31199509|0.0449|0.0434| 0.2728| Gaia3|22.147|0.0610|  Li|LSST2502|LSST-DP2-S-746097823786730637
+AA00002| CCD|X05|2025-07-05T08:40:56.216Z|300.36067433|-31.89282893|0.0919|0.0779|-0.2575| Gaia3|22.271|0.0959|  Li|LSST2502|LSST-DP2-S-745482179134881991
+AA00002| CCD|X05|2025-07-05T09:15:09.492Z|300.36001294|-31.89306672|0.7408|0.7156|-0.0517| Gaia3|22.286|0.1730|  Lz|LSST2502|LSST-DP2-S-745482185577332912
+AA00002| CCD|X05|2025-07-07T03:03:43.727Z|300.30792448|-31.90652339|0.1256|0.1278| 0.2379| Gaia3|22.132|0.1695|  Lz|LSST2502|LSST-DP2-S-745490919698466501
+AA00002| CCD|X05|2025-07-08T01:18:33.239Z|300.27991323|-31.91360812|0.1269|0.1249|-0.0520| Gaia3|22.275|0.2131|  Lz|LSST2502|LSST-DP2-S-745495291195556367
+AA00002| CCD|X05|2025-07-08T01:55:05.222Z|300.27914488|-31.91376234|0.3967|0.4410| 0.3715| Gaia3|22.023|0.1513|  Li|LSST2502|LSST-DP2-S-745495297638007113
+AA00002| CCD|X05|2025-07-14T08:33:18.077Z|300.08657633|-31.95964746|0.1672|0.1399| 0.3465| Gaia3|22.232|0.1821|  Lz|LSST2502|LSST-DP2-S-745521756596865440
+AA00002| CCD|X05|2025-07-18T08:14:55.183Z|299.96243487|-31.98657191|0.2464|0.2706|-0.6806| Gaia3|22.392|0.1058|  Li|LSST2502|LSST-DP2-S-745539336406043189
+AA00002| CCD|X05|2025-07-18T08:56:02.817Z|299.96154381|-31.98675889|0.0859|0.0888|-0.2371| Gaia3|22.725|0.1216|  Lr|LSST2502|LSST-DP2-S-745539343519582153
+AA00002| CCD|X05|2025-07-20T08:42:19.746Z|299.89933629|-31.99955397|0.0810|0.0935|-0.0798| Gaia3|23.265|0.1188|  Lg|LSST2502|LSST-DP2-S-745548135459194828
+AA00002| CCD|X05|2025-07-20T09:16:02.090Z|299.89853668|-31.99965314|0.0679|0.0694|-0.0137| Gaia3|22.540|0.0960|  Lr|LSST2502|LSST-DP2-S-745548141901646255
 ```
 
 ## How to send

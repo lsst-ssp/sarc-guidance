@@ -16,6 +16,7 @@ class Options:
     min_tracklet_sep: float = 1.2  # arcsec
     min_tracklet_duration: float = 0.0  # minutes
     error_floor: float = 0.01  # arcsec, added in quadrature to rmsRA/rmsDec (fit weights and the rows written)
+    mag_floor: float = 0.01  # mag, added in quadrature to rmsMag in the rows written
     missing_error: float | None = None  # arcsec, the fit weight of a blank rmsRA/rmsDec; None: a blank is an error
 
 
@@ -86,6 +87,7 @@ def _evaluate(rows, mjd, index, min_sep, min_duration):
         rms = float(np.sqrt(np.mean(_layup.offsets(orbit, rows[sent]) ** 2) / 2))  # per coordinate
         res.info |= {"a": orbit.a, "e": orbit.e, "chi2dof": orbit.chi2dof, "rms": rms}
     res.rules |= rules.counts(mjd[sent]) | rules.fit(mjd[sent], orbit, rms)
+    res.rules["duplicate-time"] = rules.duplicate_time(mjd)  # all of the linkage's rows
     res.info |= {"nights": len(np.unique(rules.night(mjd[sent]))), "arc": float(np.ptp(mjd[sent]))}
     if tno:
         res.rules["tno-window"] = rules.tno_window(mjd[sent])

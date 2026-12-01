@@ -43,6 +43,8 @@
   ```
 
   The tests fit orbits, so they need layup's ephemeris data (downloaded on first use).
+- `--any-obssubid` accepts any `LSST-<A>-<B>-<id>` or `X05-…` obsSubID (e.g. NV-S), and `--rubin-submitter` allows
+  the submitter `V. Rubin LSST`, for checking Rubin's own batches. Both are in `--help`, not the README.
 - `--missing-error ARCSEC` fits rows with a blank rmsRA/rmsDec with that weight instead of stopping (the written
   rows stay blank). It too is in `--help` but not in the README.
 - `--psv-out FILE` writes the rows to submit to the MPC (passing linkages only; single detections left out except

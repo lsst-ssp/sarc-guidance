@@ -82,6 +82,12 @@ def fit(mjd, orbit, rms):
     }
 
 
+def duplicate_time(mjd):
+    """No two rows in the same second: almost always a deblender parent and its child (ssp-submit's internal-dup)."""
+    seconds = np.round(np.asarray(mjd) * 86400)
+    return len(np.unique(seconds)) == len(seconds)
+
+
 def tno_window(mjd):
     """Some span whose first and last nights are fewer than 30 nights apart holds at least 8 rows on at least 6 nights."""
     nights, per = np.unique(night(mjd), return_counts=True)
