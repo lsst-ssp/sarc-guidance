@@ -1,0 +1,57 @@
+# Linkage rules checked by `rubin-sarc-check`
+
+These are the rules a linkage of Rubin (X05) detections must meet for Rubin to vet it for the MPC. They are our
+reading of the MPC's [ITF-to-ITF criteria](https://docs.minorplanetcenter.net/mpc-ops-docs/identifications/acceptance-criteria/)
+plus Rubin's additions. The published guidance (`index.md`) states the rules in prose; this file is the exact
+statement, and `src/rubin_sarc_check/` implements it. Each rule has an identifier, used in the checker's report.
+
+## Input
+
+- An ADES PSV file (version 2022). Every row is an X05 observation; a linkage is the set of rows sharing a `trkSub`.
+- `rmsRA` and `rmsDec` are required on every row (arcsec; `rmsRA` is the error in RA·cos Dec). A blank value is an
+  error unless `--missing-error ARCSEC` is given, which uses that value as the row's weight in the orbit fit.
+- Fit weights are the rows' `rmsRA`/`rmsDec`. `--error-floor ARCSEC` adds a floor in quadrature (default: none).
+  Weights only affect the fit; the checker never changes a value in the file.
+
+## Nights and tracklets
+
+- A row's **night** is `floor(MJD_UTC - 0.5)`: nights run from noon to noon UTC.
+- A **tracklet night** is a night with two or more detections whose first and last detections (in time) are at
+  least **1.2″** apart on the sky (`--min-tracklet-sep`).
+- Every other night is a **single night**: one detection, or several detections within 1.2″ of each other.
+
+## Which rules apply: TNO or not
+
+An orbit is fitted to all of the linkage's rows. The linkage is a **TNO** if that fit converges and the orbit is
+either bound with a ≥ 30 au, or unbound with the object at least 30 au from the Sun at the fit epoch. Otherwise
+(including when the fit does not converge) it is not a TNO.
+
+## Rows tested and submitted
+
+- **Not a TNO:** the rows of tracklet nights only. Single nights are not submitted; they can only support a
+  three-tracklet linkage (rule `support`).
+- **TNO:** all rows.
+
+All the rules below are evaluated on these rows, with the orbit fitted to them (for a TNO, the fit to all rows).
+
+## Rules
+
+Night counts, arcs and apparitions are of the rows tested. The arc is the time from the first to the last row, in
+days. An **apparition** is a run of nights with no gap longer than 237 nights between consecutive nights.
+
+| Rule | Applies to | Passes when |
+|---|---|---|
+| `nights` | all | at least 3 nights |
+| `arc` | all | arc ≥ 3 days |
+| `three-night-arc` | all | not (exactly 3 nights and arc > 15 days) |
+| `ends` | all | not (the first and the last night both have a single row) |
+| `second-apparition` | all | not (exactly 2 apparitions and the later one has a single night) |
+| `apparitions` | all | 1 apparition; or 2, with the larger ≥ 3 nights and the smaller ≥ 2; or 3–4, with the largest ≥ 3 nights; or 5+, with the largest ≥ 3 nights or the second largest ≥ 2 |
+| `fit` | all | the orbit fit converges |
+| `chi2` | all | χ²/dof ≤ 2 (dof at least 1) |
+| `rms` | all | not (rms > 0.25″ with either exactly 3 nights and arc < 15 days, or more than 3 nights and arc < 10 days), where rms is √(mean of ΔRA·cos Dec² + ΔDec²) over the rows |
+| `three-night-orbit` | all | for exactly 3 nights: σ(a) < 0.05 au, σ(q) < 0.05 au, σ(e) < 0.05, σ(i) < 0.5° and e < 0.5 (1-σ, from the fit covariance) |
+| `support` | not a TNO, exactly 3 tracklet nights | at least 2 single nights, each no more than 10 nights before the first or after the last tracklet night, have a detection within **0.6″** of the position predicted by the fit to the tracklet nights. Distance only: neither the prediction's uncertainty nor the detection's error is used. |
+| `tno-window` | TNO | some span of nights whose first and last nights differ by fewer than 30 holds at least 8 rows on at least 6 nights |
+
+A linkage passes if every rule that applies passes.

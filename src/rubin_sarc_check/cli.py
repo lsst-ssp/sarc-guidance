@@ -1,0 +1,86 @@
+"""rubin-sarc-check: check the linkages of an ADES PSV file against Rubin's SARC criteria (RULES.md)."""
+
+import argparse
+import csv
+import sys
+
+from . import psv
+from .check import Options, check
+
+REPORT = (
+    "trkSub",
+    "result",
+    "branch",
+    "failed",
+    "nights",
+    "tracklet_nights",
+    "arc",
+    "a",
+    "e",
+    "chi2dof",
+    "rms",
+    "support",
+)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(prog="rubin-sarc-check", description=__doc__)
+    p.add_argument("psv", help="ADES PSV file of X05 observations, one linkage per trkSub")
+    p.add_argument("--report", help="write a per-linkage CSV report here")
+    p.add_argument("--psv-out", help="write the rows to submit to the MPC (passing linkages only) here")
+    p.add_argument("--jobs", type=int, default=1, help="linkages checked in parallel (default: %(default)s)")
+    p.add_argument("--cache-dir", help="layup's data directory (default: layup's own, ~1.4 GB downloaded on first use)")
+    p.add_argument(
+        "--min-tracklet-sep",
+        type=float,
+        default=Options.min_tracklet_sep,
+        help="arcsec between a night's first and last detection for a tracklet (default: %(default)s)",
+    )
+    p.add_argument(
+        "--error-floor",
+        type=float,
+        default=0.0,
+        help="arcsec added in quadrature to rmsRA/rmsDec for the fit (default: none)",
+    )
+    p.add_argument(
+        "--missing-error",
+        type=float,
+        help="arcsec: fit rows with a blank rmsRA/rmsDec with this weight (default: a blank is an error)",
+    )
+    a = p.parse_args(argv)
+
+    from layup.utilities.cache_location import default_cache_dir
+
+    data = psv.read(a.psv)
+    opt = Options(a.min_tracklet_sep, a.error_floor, a.missing_error)
+    try:
+        results = check(data, opt, a.cache_dir or default_cache_dir(), a.jobs)
+    except ValueError as e:
+        sys.exit(f"rubin-sarc-check: {e}")
+
+    for r in results:
+        if not r.passed:
+            print(f"FAIL {r.trkSub}: {' '.join(k for k, v in r.rules.items() if not v)}")
+    passed = [r for r in results if r.passed]
+    print(f"{len(results)} linkage(s): {len(passed)} pass, {len(results) - len(passed)} fail")
+    if a.report:
+        with open(a.report, "w", newline="") as f:
+            w = csv.DictWriter(f, REPORT)
+            w.writeheader()
+            for r in results:
+                w.writerow(
+                    {
+                        "trkSub": r.trkSub,
+                        "result": "pass" if r.passed else "fail",
+                        "branch": "tno" if r.tno else "asteroid",
+                        "failed": " ".join(k for k, v in r.rules.items() if not v),
+                    }
+                    | r.info
+                )
+    if a.psv_out:
+        psv.write(a.psv_out, data, [i for r in passed for i in r.rows])
+    return 0 if len(passed) == len(results) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

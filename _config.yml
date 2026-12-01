@@ -9,3 +9,8 @@ kramdown:
     disable: true
 exclude:
   - README.md
+  - RULES.md
+  - CLAUDE.md
+  - pyproject.toml
+  - src
+  - tests

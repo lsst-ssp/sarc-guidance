@@ -12,3 +12,24 @@ the guidance for community submissions of Rubin (X05) Solar System discoveries t
 - No theme and no plugins. To preview locally: `gem install jekyll kramdown-parser-gfm && jekyll serve`.
 
 The document was converted from a Claude Doc on 2026-11-30; this repository is now its source.
+
+## The checker: `rubin-sarc-check`
+
+A Python package (`src/rubin_sarc_check`) that checks the linkages in an ADES PSV file against the rules in
+[RULES.md](RULES.md), fitting orbits with [layup](https://github.com/Smithsonian/layup) (which uses ASSIST).
+
+```sh
+pip install git+https://github.com/lsst-ssp/sarc-guidance
+rubin-sarc-check linkages.psv --report report.csv --psv-out submit.psv --jobs 8
+```
+
+- Prints each failing linkage with the rules it fails, and a summary; exits 1 if any linkage fails.
+- `--report` writes one CSV line per linkage: the result, TNO or not, the failed rules, and the numbers behind them.
+- `--psv-out` writes the rows to submit to the MPC: the passing linkages, without the single nights that only
+  support a three-tracklet linkage. Rows are copied verbatim.
+- Every row needs `rmsRA` and `rmsDec`; `--missing-error ARCSEC` fits blank ones with that weight instead of
+  stopping. `--error-floor ARCSEC` adds a floor to the fit weights (default none).
+- layup downloads about 1.4 GB of ephemeris data on first use; `--cache-dir` puts it elsewhere.
+
+Development: `uv venv && uv pip install -e ".[test]" && .venv/bin/pytest` (the tests fit orbits, so they need the
+layup data too).

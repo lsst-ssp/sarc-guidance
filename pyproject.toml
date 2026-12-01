@@ -1,0 +1,26 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "rubin-sarc-check"
+version = "0.1.0"
+description = "Check linkages of Rubin (X05) detections against Rubin's SARC criteria for MPC submission"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["layup==1.1.0", "numpy"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+rubin-sarc-check = "rubin_sarc_check.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/rubin_sarc_check"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120

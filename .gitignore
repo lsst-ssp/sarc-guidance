@@ -2,3 +2,7 @@ _site/
 _data/build.yml
 .jekyll-cache/
 Gemfile.lock
+__pycache__/
+*.egg-info/
+.venv/
+.pytest_cache/
