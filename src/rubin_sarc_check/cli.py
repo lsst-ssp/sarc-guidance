@@ -165,7 +165,7 @@ def main(argv=None):
                 print(f"{path}: no passing {what}; not written")
                 continue
             rows = [i for r in chosen for i in r.rows]
-            psv.write(path, data, rows, opt.error_floor, opt.mag_floor, f"Checked by {stamp}; this file: {what}")
+            psv.write(path, data, rows, opt.error_floor, opt.mag_floor, [f"Checked by {stamp}", f"this file: {what}"])
             print(f"{path}: {len(chosen)} {what}, {len(rows)} rows")
     return 0 if len(passed) == len(results) else 1
 

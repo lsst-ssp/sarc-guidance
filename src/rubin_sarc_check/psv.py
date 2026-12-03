@@ -32,20 +32,20 @@ def read(path):
     return Psv(lines[: k + 1], rows, np.rec.fromarrays(cols, names=names))
 
 
-def write(path, psv, rows, error_floor, mag_floor, comment):
-    """Write the header, with comment as a "! line" of its "# comment" block, and the given data rows (indices) in
-    file order, with error_floor (arcsec) added in quadrature to rmsRA and rmsDec, rmsCorr rescaled to keep the
-    covariance, and mag_floor (mag) added in quadrature to rmsMag. Blank values stay blank."""
+def write(path, psv, rows, error_floor, mag_floor, comments):
+    """Write the header, with each of comments as "! line"s of its "# comment" block, and the given data rows
+    (indices) in file order, with error_floor (arcsec) added in quadrature to rmsRA and rmsDec, rmsCorr rescaled to
+    keep the covariance, and mag_floor (mag) added in quadrature to rmsMag. Blank values stay blank."""
     names = list(psv.data.dtype.names)
     with open(path, "w") as f:
-        f.writelines(with_comment(psv.head, comment))
+        f.writelines(with_comments(psv.head, comments))
         f.writelines(with_floor(psv.lines[i], names, error_floor, mag_floor) for i in sorted(rows))
 
 
-def with_comment(head, comment):
-    """head with comment ending its "# comment" block (or in a new block before the column line), as "! line"
-    entries of at most LINE_MAX characters each."""
-    line = [f"! line {x}\n" for x in textwrap.wrap(comment, LINE_MAX, break_on_hyphens=False)]
+def with_comments(head, comments):
+    """head with comments ending its "# comment" block (or in a new block before the column line), each starting
+    a "! line" entry of its own and wrapped into entries of at most LINE_MAX characters."""
+    line = [f"! line {x}\n" for c in comments for x in textwrap.wrap(c, LINE_MAX, break_on_hyphens=False)]
     start = next((i for i, x in enumerate(head) if x.split() == ["#", "comment"]), None)
     if start is None:
         return head[:-1] + ["# comment\n", *line, head[-1]]
