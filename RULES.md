@@ -98,22 +98,23 @@ days. An **apparition** is a run of nights with no gap longer than 237 nights be
 | `support` | not a TNO, exactly 3 tracklet nights | at least 2 single nights, each no more than 10 nights before the first or after the last tracklet night, have a detection within **0.6″** of the position predicted by the fit to the tracklet nights. Distance only: neither the prediction's uncertainty nor the detection's error is used. |
 | `duplicate-time` | all | no two of the linkage's rows (single nights included) in the same second (almost always a deblender parent and its child) |
 | `tno-window` | TNO | some span whose first and last nights are fewer than 30 nights apart holds at least 8 rows on at least 6 nights |
-| `urgent-only` | all | `--this-is-urgent` is given, or the linkage has no alert-stream row (obsSubID `LSST-AP-DS-…` or `LSST-AP-S-…`) and is not a known object (below) |
+| `alert-stream` | all | `--this-is-urgent` is given, or the linkage has no alert-stream row (obsSubID `LSST-AP-DS-…` or `LSST-AP-S-…`) |
+| `known-object` | all | `--this-is-urgent` is given, or the linkage is not a known object (below; not checked with `--skip-known-objects`) |
 
 A linkage passes if every rule that applies passes.
 
 ## Known objects (`--known-objects SOURCE`)
 
-Optional. The known objects' positions, seen from X05, come from one of:
+Checked unless `--skip-known-objects` is given. The known objects' positions, seen from X05, come from one of:
 
-- `local`: the MPC's orbit catalogue (MPCORB and the comets' elements, downloaded daily), integrated here. Nothing
-  is sent anywhere. The report's first line gives the catalogue's date.
+- `local` (the default): the MPC's orbit catalogue (MPCORB and the comets' elements, downloaded daily), integrated here. Nothing
+  is sent anywhere. The report's first line gives the date the catalogue was downloaded.
 - `jpl`: JPL's ephemerides. This sends the times and positions of a few rows of each linkage to JPL (not the
   obsSubIDs or trkSubs).
 
 A linkage is a **known object** if one known object is predicted within 5″ of its rows on at least two different
-nights (of the few rows asked about). It then fails `urgent-only` unless `--this-is-urgent` is given; the report
-names the object (column `known`).
+nights (of the few rows asked about). It then fails `known-object` unless `--this-is-urgent` is given; the report
+names the object (column `known`), and so does the line saying it failed.
 
 With `local`, an orbit determined from an arc of under 7 days does not count at a time more than 3 months before the
 arc's first observation or after its last: its predicted position is too uncertain there.

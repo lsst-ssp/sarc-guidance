@@ -71,7 +71,7 @@ def main(argv=None):
     )
     p.add_argument(
         "--cache-dir",
-        help="where the ephemeris data (~1.4 GB) and, with --known-objects local, the MPC catalogue (~0.2 GB, daily) "
+        help="where the ephemeris data (~1.4 GB) and, with --known-objects local (the default), the MPC catalogue (~0.2 GB, daily) "
         "and its snapshots are kept (default: layup's own)",
     )
     p.add_argument(
@@ -119,11 +119,18 @@ def main(argv=None):
         help="let linkages with alert-stream rows, and known objects, pass (send them only if they are urgent, "
         "and say why)",
     )
-    p.add_argument(
+    objects = p.add_mutually_exclusive_group()
+    objects.add_argument(
         "--known-objects",
         choices=known.CHOICES,
-        help="check whether each linkage is a known object: local (from the MPC's catalogue, computed here) or jpl "
-        "(sends JPL the times and positions of a few rows per linkage)",
+        default="local",
+        help="how to check whether each linkage is a known object: local (from the MPC's catalogue, computed here) "
+        "or jpl (sends JPL the times and positions of a few rows per linkage) (default: %(default)s)",
+    )
+    objects.add_argument(
+        "--skip-known-objects",
+        action="store_true",
+        help="do not check for known objects (the rule known-object then passes)",
     )
     # Rubin staff only (MAINTAINING.md): checks that need Rubin's internal databases.
     p.add_argument(
@@ -154,7 +161,7 @@ def main(argv=None):
         + (" --any-obssubid" if a.any_obssubid else "")
         + (" --rubin-submitter" if a.rubin_submitter else "")
         + (" --this-is-urgent" if a.this_is_urgent else "")
-        + (f" --known-objects {a.known_objects}" if a.known_objects else "")
+        + (" --skip-known-objects" if a.skip_known_objects else f" --known-objects {a.known_objects}")
         + (" --rubin-verify" if a.rubin_verify else "")
     )
     stamp = f"{describe()} {settings}"
@@ -164,12 +171,12 @@ def main(argv=None):
             print(f"WARNING: {w}")
         mismatches = database.verify(data) if a.rubin_verify else None
         objects, catalogue = {}, None
-        if a.known_objects:
+        if not a.skip_known_objects:
             cache_dir = a.cache_dir or default_cache_dir()
             objects, catalogue = known.known(data, psv.mjd_utc(data.data.obsTime), a.known_objects, cache_dir, jobs)
         if catalogue:
-            stamp += f" (MPC catalogue of {catalogue})"
-            print(f"Known objects: the MPC catalogue of {catalogue}")
+            stamp += f" (MPC catalogue downloaded {catalogue})"
+            print(f"Known objects: checked against the MPC's orbit catalogue as downloaded on {catalogue}")
         results = check(data, opt, a.cache_dir or default_cache_dir(), jobs)
     except ValueError as e:  # a format problem, or a blank error without --missing-error
         print(f"rubin-sarc-check: {e}", file=sys.stderr)
@@ -177,10 +184,11 @@ def main(argv=None):
 
     if mismatches is not None:
         rubin_verification(data, mismatches, results, a.rubin_report, stamp)
-    urgent_only(data, objects, results, a.this_is_urgent)
+    urgent_rules(data, objects, results, a.this_is_urgent)
     for r in results:
         if not r.passed:
-            print(f"FAIL {r.trkSub}: {' '.join(k for k, v in r.rules.items() if not v)}")
+            why = (f"{k} ({r.info['known']})" if k == "known-object" else k for k, v in r.rules.items() if not v)
+            print(f"FAIL {r.trkSub}: {' '.join(why)}")
     passed = [r for r in results if r.passed]
     print(f"{len(results)} linkage(s): {len(passed)} pass, {len(results) - len(passed)} fail")
     if a.report:
@@ -217,16 +225,15 @@ def main(argv=None):
     return 0 if len(passed) == len(results) else 1
 
 
-def urgent_only(data, objects, results, urgent):
-    """The rule `urgent-only`: linkages with an alert-stream row, or known objects (objects: {trkSub: designation}),
-    pass only with --this-is-urgent."""
+def urgent_rules(data, objects, results, urgent):
+    """The rules `alert-stream` and `known-object`: linkages with an alert-stream row, and known objects (objects:
+    {trkSub: designation}), pass only with --this-is-urgent."""
     alert = {t for t, x in zip(data.data.trkSub, data.data.obsSubID, strict=True) if x.startswith("LSST-AP-")}
     for r in results:
-        r.rules["urgent-only"] = urgent or not (r.trkSub in alert or r.trkSub in objects)
+        r.rules["alert-stream"] = urgent or r.trkSub not in alert
+        r.rules["known-object"] = urgent or r.trkSub not in objects
         if r.trkSub in objects:
             r.info["known"] = objects[r.trkSub]
-    if objects:
-        print(f"Known objects: {', '.join(f'{t} ({name})' for t, name in objects.items())}")
 
 
 def rubin_verification(data, mismatches, results, path, stamp):

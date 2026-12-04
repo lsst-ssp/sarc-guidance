@@ -97,12 +97,13 @@ def snapshots(pool, jobs, sky, el, times, date):
     not cached are computed together, each orbit integrated once through all of them."""
     directory = sky.cache_dir / "mpc"
     directory.mkdir(parents=True, exist_ok=True)
-    paths = {t: directory / f"snapshot-{date}-{t + MJD_J2000:.1f}.npy" for t in times}
+    tag = date.replace("-", "")  # names split on "-"
+    paths = {t: directory / f"snapshot-{tag}-{t + MJD_J2000:.1f}.npy" for t in times}
     todo = [t for t, p in paths.items() if not p.exists()]
     if not todo:
         return paths
     for old in directory.glob("snapshot-*.npy"):
-        if old.name.split("-")[1] != date:
+        if old.name.split("-")[1] != tag:
             old.unlink()
     x, v, t0 = initial_states(sky, el)
     chunks = schedule(el["q"] < catalogue.NEO_Q, t0, todo, jobs)
