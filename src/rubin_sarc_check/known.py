@@ -1,5 +1,6 @@
-"""Known objects (RULES.md, "Known objects"): which linkages a known object matches, asked of an outside service
-(--known-objects). Sends the times and positions of a few rows of each linkage, nothing else."""
+"""Known objects (RULES.md, "Known objects"): which linkages a known object matches (--known-objects). Computed here
+from the MPC's catalogue (local.py), or asked of an outside service, which is sent the times and positions of a few
+rows of each linkage, nothing else."""
 
 import json
 import time
@@ -12,6 +13,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from tqdm import tqdm
 
+from . import local
 from .rules import night, sep
 
 JPL = "https://ssd-api.jpl.nasa.gov/sb_ident.api"  # JPL's Small-Body Identification API, version 1.1
@@ -115,6 +117,7 @@ def get(url, query, version):
 
 
 SERVICES = {"jpl": (jpl, horizons)}
+CHOICES = ("local", *SERVICES)
 
 
 def first_rows(d):
@@ -141,14 +144,23 @@ def checked_rows(d, mjd, trk, first):
     return [idx[n == k][0] for k in sorted(picked)]
 
 
-def known(psv, mjd, service):
-    """{trkSub: designation} of the known-object linkages: candidates from one row per linkage (one request per
-    exposure), then each candidate's predicted positions at the linkage's checked rows (one request each)."""
-    d, (identify, ephemeris) = psv.data, SERVICES[service]
-    jd = mjd + 2400000.5
+def known(psv, mjd, service, cache_dir, jobs):
+    """({trkSub: designation} of the known-object linkages, the MPC catalogue's date or None): candidates from one
+    row per linkage (grouped by exposure), then each candidate's predicted positions at the linkage's checked rows."""
+    d = psv.data
     first, exposures = first_rows(d), defaultdict(list)
     for i in first.values():
         exposures[d.obsTime[i]].append(i)
+    if service == "local":
+        checked = {k: [i, *checked_rows(d, mjd, k, i)] for k, i in first.items()}
+        return local.known(psv, mjd, exposures, checked, cache_dir, jobs)
+    return ask(psv, mjd, service, first, exposures), None
+
+
+def ask(psv, mjd, service, first, exposures):
+    """known() from an outside service: one request per exposure, then one per candidate."""
+    d, (identify, ephemeris) = psv.data, SERVICES[service]
+    jd = mjd + 2400000.5
     with ThreadPoolExecutor(PARALLEL) as pool:
         answers = pool.map(lambda t: identify(jd[exposures[t][0]], d.ra[exposures[t]], d.dec[exposures[t]]), exposures)
         answers = list(tqdm(answers, "Known objects: candidates", len(exposures), unit="exposure"))
