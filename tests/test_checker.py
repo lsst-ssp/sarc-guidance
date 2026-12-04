@@ -189,9 +189,22 @@ def test_alert_stream_linkages_pass_only_if_urgent(tmp_path):
     assert rc == 0 and "--this-is-urgent" in (tmp_path / "out.psv").read_text()
 
 
-def test_known_objects_pass_only_if_urgent(tmp_path, monkeypatch):
+def recorded_jpl(shift=0.0):
+    """JPL's two services, answering from tests/data/example.jpl.json, with every prediction moved shift arcsec
+    north."""
     answers = json.loads((DATA / "example.jpl.json").read_text())  # both of the example's objects are known
-    monkeypatch.setitem(known.SERVICES, "jpl", lambda jd, ra, dec: answers[f"{jd:.8f}"])
+
+    def identify(jd, ra, dec):
+        return [(n, a, d + shift / 3600) for n, a, d in answers["identify"][f"{jd:.8f}"]]
+
+    def ephemeris(name, jds):
+        return [(a, d + shift / 3600) for a, d in answers["horizons"][f"{name} @ {' '.join(f'{j:.8f}' for j in jds)}"]]
+
+    return identify, ephemeris
+
+
+def test_known_objects_pass_only_if_urgent(tmp_path, monkeypatch):
+    monkeypatch.setitem(known.SERVICES, "jpl", recorded_jpl())
     rc, report = run(tmp_path, DATA / "example.psv", "--known-objects", "jpl")
     assert rc == 1 and {t: (r["failed"], r["known"]) for t, r in report.items()} == {
         "AA00001": ("urgent-only", "2012 LL5"),
@@ -200,7 +213,6 @@ def test_known_objects_pass_only_if_urgent(tmp_path, monkeypatch):
     rc, report = run(tmp_path, DATA / "example.psv", "--known-objects", "jpl", "--this-is-urgent")
     assert rc == 0 and report["AA00001"]["known"] == "2012 LL5"
     # The same objects predicted 10" farther north are no match.
-    off = {k: [[n, ra, dec + 10 / 3600] for n, ra, dec in v] for k, v in answers.items() if k != "comment"}
-    monkeypatch.setitem(known.SERVICES, "jpl", lambda jd, ra, dec: off[f"{jd:.8f}"])
+    monkeypatch.setitem(known.SERVICES, "jpl", recorded_jpl(shift=10))
     rc, report = run(tmp_path, DATA / "example.psv", "--known-objects", "jpl")
     assert rc == 0 and report["AA00001"]["known"] == ""

@@ -104,16 +104,12 @@ A linkage passes if every rule that applies passes.
 
 ## Known objects (`--known-objects SERVICE`)
 
-Optional, as it sends the times and positions of up to three rows of each linkage to an outside service (not the
-obsSubIDs or trkSubs). The only service is `jpl`: JPL's Small-Body Identification API, seen from X05, time in UTC,
-positions from its numerically integrated second pass.
+Optional, as it sends the times and positions of a few rows of each linkage to an outside service (not the
+obsSubIDs or trkSubs). The only service is `jpl`: JPL's ephemerides of known objects, seen from X05.
 
-- Rows asked about: one from each of the linkage's first, middle and last nights (fewer if it has fewer nights); on
-  each of those nights, the row from the exposure that the most linkages in the file have rows in, so that the rows of
-  many linkages are asked about together, in one request per exposure.
-- A known object **matches** a row if the service predicts it within 5″ of the row.
-- The linkage is a **known object** if one object matches at least 2 of those rows. It then fails `urgent-only`
-  unless `--this-is-urgent` is given; the report names the object (column `known`).
+A linkage is a **known object** if one known object is predicted within 5″ of its rows on at least two different
+nights (of the few rows asked about). It then fails `urgent-only` unless `--this-is-urgent` is given; the report
+names the object (column `known`).
 
 ## Rubin verification (Rubin staff only)
 

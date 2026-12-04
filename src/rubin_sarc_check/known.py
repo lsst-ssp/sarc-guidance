@@ -6,7 +6,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
-from collections import Counter, defaultdict
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -14,8 +14,8 @@ import numpy as np
 from .rules import night, sep
 
 JPL = "https://ssd-api.jpl.nasa.gov/sb_ident.api"  # JPL's Small-Body Identification API, version 1.1
+HORIZONS = "https://ssd.jpl.nasa.gov/api/horizons.api"  # JPL Horizons, version 1.2
 MATCH = 5.0  # arcsec: an object matches a row if predicted this close to it
-NEEDED = 2  # of the (up to) three rows asked about, how many one object must match
 MARGIN = 0.01  # degrees added around the rows of an exposure
 PARALLEL, TRIES = 4, 4
 
@@ -52,52 +52,115 @@ def jpl(jd, ra, dec):
         "two-pass": "true",
         "suppress-first-pass": "true",
     }
-    for attempt in range(TRIES):  # 500 and 503: the database is unavailable or overloaded; try again later
+    answer = get(JPL, query, "1.1")
+    return [(x[0], *degrees(x[1], x[2])) for x in answer.get("data_second_pass", [])]
+
+
+def horizons(name, jds):
+    """[(ra, dec)] of the object JPL's identification API calls name, seen from X05 at each of jds (UTC)."""
+    query = {
+        "format": "json",
+        "COMMAND": f"'{command(name)}'",
+        "CENTER": "'X05@399'",
+        "MAKE_EPHEM": "YES",
+        "EPHEM_TYPE": "OBSERVER",
+        "TLIST": " ".join(f"'{jd:.8f}'" for jd in jds),
+        "TLIST_TYPE": "JD",
+        "TIME_TYPE": "UT",
+        "QUANTITIES": "'1'",
+        "ANG_FORMAT": "DEG",
+        "EXTRA_PREC": "YES",
+        "CSV_FORMAT": "YES",
+    }
+    text = get(HORIZONS, query, "1.2")["result"]
+    if "$$SOE" not in text:
+        raise ValueError(f"--known-objects: Horizons has no ephemeris for {name}: {text[-500:]}")
+    lines = text[text.index("$$SOE") + 5 : text.index("$$EOE")].strip().splitlines()
+    return [(float(x.split(",")[3]), float(x.split(",")[4])) for x in lines]
+
+
+def command(name):
+    """The Horizons COMMAND for an object as the identification API names it: "(2012 LL5)" -> "DES=2012 LL5;",
+    "433 Eros (A898 PA)" -> "433;"; a comet, "C/2019 L3 (ATLAS)" or "29P/Schwassmann-Wachmann 1", by its designation
+    (its latest apparition, no fragments)."""
+    if name.startswith("("):  # unnumbered: its provisional designation
+        return f"DES={name.strip('()')};"
+    first = name.split(" (")[0]
+    if "/" in first:
+        prefix, rest = first.split("/", 1)
+        designation = prefix if prefix[0].isdigit() else f"{prefix}/{' '.join(rest.split()[:2])}"
+        return f"DES={designation}; CAP; NOFRAG;"
+    return f"{first.split()[0]};"  # numbered
+
+
+def get(url, query, version):
+    """The JSON answer of one of JPL's APIs (of the given version), retried while it is unavailable or overloaded."""
+    for attempt in range(TRIES):
         try:
-            with urllib.request.urlopen(f"{JPL}?{urllib.parse.urlencode(query)}", timeout=600) as r:
+            with urllib.request.urlopen(f"{url}?{urllib.parse.urlencode(query)}", timeout=600) as r:
                 answer = json.load(r)
             break
         except urllib.error.HTTPError as e:
             if e.code not in (500, 503):
-                raise ValueError(f"--known-objects: JPL refused {query}: {e.read().decode()}") from e
+                raise ValueError(f"--known-objects: {url} refused {query}: {e.read().decode()[:500]}") from e
         except OSError:
             pass
         time.sleep(30 * 2**attempt)
     else:
-        raise ValueError(f"--known-objects: JPL did not answer for JD {jd} in {TRIES} tries")
-    if answer["signature"]["version"] != "1.1":
-        raise ValueError(f"--known-objects: JPL's API is version {answer['signature']['version']}, not 1.1")
-    return [(x[0].strip("()"), *degrees(x[1], x[2])) for x in answer.get("data_second_pass", [])]
+        raise ValueError(f"--known-objects: {url} did not answer {query} in {TRIES} tries")
+    if answer["signature"]["version"] != version:
+        raise ValueError(f"--known-objects: {url} is version {answer['signature']['version']}, not {version}")
+    return answer
 
 
-SERVICES = {"jpl": jpl}
+SERVICES = {"jpl": (jpl, horizons)}
 
 
-def sampled(d, mjd):
-    """Per linkage, a row from its first, middle and last night (by night), each from the exposure that the most
-    linkages have rows in, so that fewer exposures are asked about."""
-    shared = Counter(t for t, _ in set(zip(d.obsTime, d.trkSub, strict=True)))
-    n, rows = night(mjd), []
-    for t in dict.fromkeys(d.trkSub):
-        idx = np.flatnonzero(d.trkSub == t)
-        nights = sorted(set(n[idx]))
-        for k in sorted({nights[0], nights[len(nights) // 2], nights[-1]}):
-            rows.append(max(idx[n[idx] == k], key=lambda i: shared[d.obsTime[i]]))
+def first_rows(d):
+    """One row per linkage, from as few exposures as possible: exposures taken greedily, each the one with rows of the
+    most linkages not yet covered."""
+    by_exposure = defaultdict(dict)  # exposure: {trkSub: a row}
+    for i, (t, k) in enumerate(zip(d.obsTime, d.trkSub, strict=True)):
+        by_exposure[t].setdefault(k, i)
+    rows, left = {}, set(d.trkSub)
+    while left:
+        t = max(by_exposure, key=lambda e: len(left & by_exposure[e].keys()))
+        for k in left & by_exposure[t].keys():
+            rows[k] = by_exposure[t][k]
+        left -= by_exposure[t].keys()
     return rows
 
 
+def checked_rows(d, mjd, trk, first):
+    """The first row of each of the linkage's first, middle and last nights, other than the night of row first."""
+    idx = np.flatnonzero(d.trkSub == trk)
+    n = night(mjd[idx])
+    nights = sorted(set(n))
+    picked = {nights[0], nights[len(nights) // 2], nights[-1]} - {night(mjd[first])}
+    return [idx[n == k][0] for k in sorted(picked)]
+
+
 def known(psv, mjd, service):
-    """{trkSub: designation} of the linkages a known object matches. One request per exposure asked about."""
-    d, ask = psv.data, SERVICES[service]
-    exposures = defaultdict(list)
-    for i in sampled(d, mjd):
+    """{trkSub: designation} of the known-object linkages: candidates from one row per linkage (one request per
+    exposure), then each candidate's predicted positions at the linkage's checked rows (one request each)."""
+    d, (identify, ephemeris) = psv.data, SERVICES[service]
+    jd = mjd + 2400000.5
+    first, exposures = first_rows(d), defaultdict(list)
+    for i in first.values():
         exposures[d.obsTime[i]].append(i)
-    jd = {t: mjd[v[0]] + 2400000.5 for t, v in exposures.items()}
     with ThreadPoolExecutor(PARALLEL) as pool:
-        answers = pool.map(lambda t: ask(jd[t], d.ra[exposures[t]], d.dec[exposures[t]]), exposures)
-    votes = Counter()  # (trkSub, designation): rows matched
-    for rows, objects in zip(exposures.values(), answers, strict=True):
-        for i in rows:
-            for name in {n for n, ra, dec in objects if sep(d.ra[i], d.dec[i], ra, dec) <= MATCH}:
-                votes[d.trkSub[i], name] += 1
-    return {t: name for (t, name), n in votes.items() if n >= NEEDED}
+        answers = pool.map(lambda t: identify(jd[exposures[t][0]], d.ra[exposures[t]], d.dec[exposures[t]]), exposures)
+        candidates = [
+            (d.trkSub[i], name)
+            for rows, objects in zip(exposures.values(), answers, strict=True)
+            for i in rows
+            for name in dict.fromkeys(n for n, ra, dec in objects if sep(d.ra[i], d.dec[i], ra, dec) <= MATCH)
+        ]
+        rows = {k: checked_rows(d, mjd, k, first[k]) for k, _ in candidates}
+        where = pool.map(lambda c: ephemeris(c[1], jd[rows[c[0]]]), candidates)
+        found = {}
+        for (k, name), positions in zip(candidates, where, strict=True):
+            near = sep(d.ra[rows[k]], d.dec[rows[k]], *np.array(positions).T) <= MATCH
+            if near.any():
+                found.setdefault(k, name.strip("()"))
+    return found
