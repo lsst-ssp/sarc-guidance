@@ -18,7 +18,7 @@ COLUMNS = ("q", "e", "i", "node", "peri", "tp", "epoch", "arc", "last")  # au, -
 
 def load(cache_dir):
     """(name, elements, date): object names, a structured array of COLUMNS (arc, last NaN when not given) and the
-    catalogue's date (YYYYMMDD, of the MPCORB download)."""
+    catalogue's date (YYYY-MM-DD, of the MPCORB download)."""
     directory = Path(cache_dir) / "mpc"
     directory.mkdir(parents=True, exist_ok=True)
     fresh = [download(url, directory / Path(url).name) for url in (MPCORB, COMETS)]
@@ -26,7 +26,7 @@ def load(cache_dir):
     if any(fresh) or not npz.exists():
         name, el = parse(directory / Path(MPCORB).name, directory / Path(COMETS).name)
         np.savez(npz, name=name, el=el)
-    date = datetime.date.fromtimestamp((directory / Path(MPCORB).name).stat().st_mtime).strftime("%Y%m%d")
+    date = datetime.date.fromtimestamp((directory / Path(MPCORB).name).stat().st_mtime).isoformat()
     with np.load(npz, allow_pickle=False) as f:
         return f["name"], f["el"], date
 

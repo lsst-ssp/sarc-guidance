@@ -9,8 +9,13 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from rubin_sarc_check import catalogue, database, known, psv
-from rubin_sarc_check.cli import main
+from rubin_sarc_check import catalogue, cli, database, known, psv
+
+
+def main(argv):
+    """The command line; without the known-object check (it downloads the MPC's catalogue) unless a test asks."""
+    return cli.main(argv if "--known-objects" in argv else [*argv, "--skip-known-objects"])
+
 
 DATA = Path(__file__).parent / "data"
 EXAMPLE = (DATA / "example.psv").read_text()  # the guidance page's example
@@ -184,7 +189,7 @@ def test_comment_is_optional_and_gains_the_stamp(tmp_path):
 def test_alert_stream_linkages_pass_only_if_urgent(tmp_path):
     psv = edited(tmp_path, "LSST-DP2-S-746067029673903933", "LSST-AP-DS-746067029673903933")
     rc, report = run(tmp_path, psv)
-    assert rc == 1 and report["AA00001"]["failed"] == "urgent-only" and report["AA00002"]["result"] == "pass"
+    assert rc == 1 and report["AA00001"]["failed"] == "alert-stream" and report["AA00002"]["result"] == "pass"
     assert not (tmp_path / "out.psv").exists() and not (tmp_path / "out.tno.psv").exists()  # all or nothing
     rc, _ = run(tmp_path, psv, "--this-is-urgent")
     assert rc == 0 and "--this-is-urgent" in (tmp_path / "out.psv").read_text()
@@ -208,8 +213,8 @@ def test_known_objects_pass_only_if_urgent(tmp_path, monkeypatch):
     monkeypatch.setitem(known.SERVICES, "jpl", recorded_jpl())
     rc, report = run(tmp_path, DATA / "example.psv", "--known-objects", "jpl")
     assert rc == 1 and {t: (r["failed"], r["known"]) for t, r in report.items()} == {
-        "AA00001": ("urgent-only", "2012 LL5"),
-        "AA00002": ("urgent-only", "2025 NQ557"),
+        "AA00001": ("known-object", "2012 LL5"),
+        "AA00002": ("known-object", "2025 NQ557"),
     }
     rc, report = run(tmp_path, DATA / "example.psv", "--known-objects", "jpl", "--this-is-urgent")
     assert rc == 0 and report["AA00001"]["known"] == "2012 LL5"
@@ -237,14 +242,15 @@ def small_catalogue(cache, monkeypatch, arc=None, last=None):
     return str(cache)
 
 
-def test_known_objects_local(tmp_path, monkeypatch):
+def test_known_objects_local(tmp_path, monkeypatch, capsys):
     local = ("--known-objects", "local", "--jobs", "2", "--cache-dir")
     rc, report = run(tmp_path, DATA / "example.psv", *local, small_catalogue(tmp_path / "a", monkeypatch))
     assert rc == 1 and {t: (r["failed"], r["known"]) for t, r in report.items()} == {
-        "AA00001": ("urgent-only", "2012 LL5"),
-        "AA00002": ("urgent-only", "2025 NQ557"),
+        "AA00001": ("known-object", "2012 LL5"),
+        "AA00002": ("known-object", "2025 NQ557"),
     }
-    assert "(MPC catalogue of test)" in (tmp_path / "report.csv").read_text().splitlines()[0]
+    assert "FAIL AA00001: known-object (2012 LL5)\n" in capsys.readouterr().out  # says which object
+    assert "(MPC catalogue downloaded test)" in (tmp_path / "report.csv").read_text().splitlines()[0]
     # Orbits from a 3-day arc that ended years before the data are too uncertain to count.
     rc, report = run(tmp_path, DATA / "example.psv", *local, small_catalogue(tmp_path / "b", monkeypatch, 3, 2457000.5))
     assert rc == 0 and report["AA00001"]["known"] == report["AA00002"]["known"] == ""
