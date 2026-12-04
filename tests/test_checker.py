@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from rubin_sarc_check import database, psv
 from rubin_sarc_check.cli import main
 
 DATA = Path(__file__).parent / "data"
@@ -99,3 +100,65 @@ def test_format_problems_stop_the_run(tmp_path, capsys, old, new, message, overr
     if override:
         rc, _ = run(tmp_path, psv, override)
         assert rc == 0
+
+
+def test_only_rmscorr_and_remarks_may_be_added(tmp_path, capsys):
+    assert main([str(edited(tmp_path, "|rmsCorr|", "|notes  |"))]) == 2 and "has notes" in capsys.readouterr().err
+    rc, _ = run(tmp_path, edited(tmp_path, "|rmsCorr|", "|remarks|"))
+    assert rc == 0
+
+
+def recorded(client, keys):
+    """database.lookup, from the rows recorded for the example (tests/data/example.db.csv)."""
+    with open(DATA / "example.db.csv") as f:
+        rows = {
+            (r["processing"], int(r["id"])): {
+                c: r[c] if c == "band" else float(r[c]) if r[c] else None for c in database.COLUMNS
+            }
+            for r in csv.DictReader(f)
+        }
+    return {k: rows[k] for k in keys if k in rows}
+
+
+@pytest.fixture
+def offline(monkeypatch):
+    """--rubin-verify against the recorded rows, with no database."""
+    monkeypatch.setattr(database, "connect", lambda: None)
+    monkeypatch.setattr(database, "lookup", recorded)
+
+
+def test_rubin_verification_passes_the_page_example(tmp_path, offline):
+    rc, report = run(tmp_path, DATA / "example.psv", "--rubin-verify")
+    assert rc == 0 and all(r["result"] == "pass" for r in report.values())
+    assert "--rubin-verify" in (tmp_path / "out.psv").read_text()
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "field"),
+    [
+        (FIRST_ROW, "|0.0237|0.0270|-0.1025|", "rmsRA"),  # sent with the 0.01" floor already added
+        ("2025-11-15T01:57:09.545Z", "2025-11-15T01:57:46.545Z", "obsTime"),  # TAI written as UTC
+        ("LSST-DP2-S-746067029673903933", "LSST-DP2-S-746067029673903934", "not found"),
+        ("|22.942|0.0423|  Lg|", "|22.942|0.0423|  Lr|", "band"),
+    ],
+)  # fmt: skip
+def test_rubin_verification_fails_the_linkage_and_writes_nothing(tmp_path, offline, old, new, field):
+    rc, report = run(tmp_path, edited(tmp_path, old, new), "--rubin-verify", "--rubin-report", str(tmp_path / "r.csv"))
+    assert rc == 1
+    assert "database" in report["AA00001"]["failed"].split() and report["AA00002"]["result"] == "pass"
+    assert not (tmp_path / "out.psv").exists() and not (tmp_path / "out.tno.psv").exists()  # all or nothing
+    lines = (tmp_path / "r.csv").read_text().splitlines()
+    assert [r["field"] for r in csv.DictReader(lines[1:])] == [field]
+
+
+def test_rubin_verification_live():
+    """The recorded rows are still what the database holds (Rubin staff only: skipped without its settings)."""
+    pytest.importorskip("clickhouse_connect")
+    try:
+        database.settings()
+    except (OSError, ValueError):
+        pytest.skip("no settings or password for Rubin's database")
+    example = psv.read(DATA / "example.psv")
+    keys = {database.key(x) for x in example.data.obsSubID}
+    found = database.lookup(database.connect(), keys)
+    assert found == recorded(None, keys) and database.compare(example, found) == []

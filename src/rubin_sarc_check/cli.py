@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import fileformat, psv
+from . import database, fileformat, psv
 from .check import Options, check
 from .version import describe
 
@@ -101,6 +101,13 @@ def main(argv=None):
         action="store_true",
         help="allow the submitter 'V. Rubin LSST' (Rubin's own program code), for checking Rubin's own batches",
     )
+    # Rubin staff only (MAINTAINING.md): checks that need Rubin's internal databases.
+    p.add_argument(
+        "--rubin-verify",
+        action="store_true",
+        help="Rubin staff only: also check every row against Rubin's databases (needs the [rubin] extra)",
+    )
+    p.add_argument("--rubin-report", help="with --rubin-verify: write every row that fails it here (CSV)")
     p.add_argument("--version", action="version", version=describe())
     a = p.parse_args(argv)
 
@@ -122,17 +129,21 @@ def main(argv=None):
         + (f" --missing-error {opt.missing_error}" if opt.missing_error is not None else "")
         + (" --any-obssubid" if a.any_obssubid else "")
         + (" --rubin-submitter" if a.rubin_submitter else "")
+        + (" --rubin-verify" if a.rubin_verify else "")
     )
     stamp = f"{describe()} {settings}"
     print(f"{stamp} --jobs {jobs}")
     try:
         for w in fileformat.validate(data, a.any_obssubid, a.rubin_submitter):
             print(f"WARNING: {w}")
+        mismatches = database.verify(data) if a.rubin_verify else None
         results = check(data, opt, a.cache_dir or default_cache_dir(), jobs)
     except ValueError as e:  # a format problem, or a blank error without --missing-error
         print(f"rubin-sarc-check: {e}", file=sys.stderr)
         return 2
 
+    if mismatches is not None:
+        rubin_verification(data, mismatches, results, a.rubin_report, stamp)
     for r in results:
         if not r.passed:
             print(f"FAIL {r.trkSub}: {' '.join(k for k, v in r.rules.items() if not v)}")
@@ -153,7 +164,9 @@ def main(argv=None):
                     }
                     | r.info
                 )
-    if a.psv_out:
+    if a.psv_out and len(passed) < len(results):  # all or nothing
+        print(f"{a.psv_out}: not written, as {len(results) - len(passed)} linkage(s) fail")
+    elif a.psv_out:
         out = Path(a.psv_out)
         parts = (
             (out, False, "non-TNO linkages"),
@@ -168,6 +181,29 @@ def main(argv=None):
             psv.write(path, data, rows, opt.error_floor, opt.mag_floor, [f"Checked by {stamp}", f"this file: {what}"])
             print(f"{path}: {len(chosen)} {what}, {len(rows)} rows")
     return 0 if len(passed) == len(results) else 1
+
+
+def rubin_verification(data, mismatches, results, path, stamp):
+    """Fail the rule `database` of every linkage with a row in mismatches; say what disagreed, and write each row
+    that did to path (if given)."""
+    trk = data.data.trkSub
+    bad = {trk[i] for i, *_ in mismatches}
+    for r in results:
+        r.rules["database"] = r.trkSub not in bad
+    fields = {}
+    for _, field, *_ in mismatches:
+        fields[field] = fields.get(field, 0) + 1
+    rows = len({i for i, *_ in mismatches})
+    print(
+        f"Rubin verification: {rows} row(s) of {len(bad)} linkage(s) fail"
+        + "".join(f"; {f}: {n}" for f, n in fields.items())
+    )
+    if path:
+        with open(path, "w", newline="") as f:
+            f.write(f"# {stamp}\n")
+            w = csv.writer(f)
+            w.writerow(("trkSub", "obsSubID", "field", "psv", "database"))
+            w.writerows((trk[i], data.data.obsSubID[i], field, value, want) for i, field, value, want in mismatches)
 
 
 if __name__ == "__main__":

@@ -50,8 +50,35 @@
 - `--psv-out FILE` writes the rows to submit to the MPC (passing linkages only; single detections left out except
   for TNOs; rows as read, with the error floor added to rmsRA/rmsDec and rmsCorr rescaled; the header gains a
   `! line Checked by rubin-sarc-check …` comment). Passing TNOs go to a second file, the same name with `.tno` before
-  the extension, for the MPC's TNO queue; a part with no passing linkages is not written. It is in `--help` but deliberately not in the README, so that submitters send
+  the extension, for the MPC's TNO queue; a part with no passing linkages is not written. The checker is all or
+  nothing: if any linkage fails, neither file is written. It is in `--help` but deliberately not in the README, so that submitters send
   their linkages to us rather than straight to the MPC.
+
+## Rubin verification (Rubin staff only)
+
+Nothing in this section applies to submitters: it needs Rubin's internal databases and an account on them.
+
+- `--rubin-verify` checks every row against `ssp.SubmittableSources` in Rubin's ClickHouse by its obsSubID, and
+  fails a linkage (rule `database`, RULES.md) if any of its rows is missing or disagrees. `--rubin-report FILE`
+  writes every row that fails, with the field and both values (CSV). Both are in `--help`, not in the README. More
+  internal checks will be added under the same flag.
+- Install the `rubin` extra (clickhouse-connect and astropy): `uv pip install -e ".[test,rubin]"`.
+- Settings: `~/.config/rubin-sarc-check/config.toml` (or under `$XDG_CONFIG_HOME`); ask the SSP team for the values:
+
+  ```toml
+  [rubin]
+  host = "<ClickHouse host>"
+  port = 8123  # the default
+  database = "<database>"
+  user = "<read-only account>"
+  ```
+
+  `SSP_CH_HOST`, `SSP_CH_PORT`, `SSP_CH_DATABASE` and `SSP_CH_USER` override them.
+- The password is never in the config file nor on the command line: it comes from `SSP_CH_PASSWORD`, or else from
+  the matching line of `~/.chpass` (pgpass format, `host:port:database:user:password`, mode 0600).
+- The database connection is always direct: it ignores http_proxy/https_proxy.
+- `tests/data/example.db.csv` holds the database rows for the guidance's example, so the tests run without the
+  database; `test_rubin_verification_live` checks that they still match it, and is skipped without the settings.
 
 ## History
 

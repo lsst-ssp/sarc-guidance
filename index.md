@@ -80,6 +80,8 @@ Please send observations as ADES PSV (version 2022), using values copied from th
 
 </div>
 
+No other columns, except an optional remarks.
+
 Leave a value blank if it wasn't measured; **never** fill in an estimate.
 
 You can check a file against these requirements and the linkage rules above with our checker, [rubin-sarc-check](https://github.com/lsst-ssp/sarc-guidance#check-your-linkages).

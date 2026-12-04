@@ -7,6 +7,7 @@ import numpy as np
 
 REQUIRED = ("trkSub", "mode", "stn", "obsTime", "ra", "dec", "rmsRA", "rmsDec", "astCat", "mag", "rmsMag", "band",
             "photCat", "obsSubID")  # fmt: skip
+OPTIONAL = ("rmsCorr", "remarks")  # no other column is allowed
 FIXED = {
     "mode": {"CCD"},
     "stn": {"X05"},
@@ -128,6 +129,9 @@ def validate(psv, any_obssubid=False, rubin_submitter=False):
     missing = [c for c in REQUIRED if c not in names]
     if missing:
         raise FormatError(f"the column line lacks {', '.join(missing)}")
+    extra = [c for c in names if c not in REQUIRED + OPTIONAL]
+    if extra:
+        raise FormatError(f"the column line has {', '.join(extra)}: only {', '.join(OPTIONAL)} may be added")
     seen = {}
     for n, line in enumerate(psv.lines, 1):
         row = dict(zip(names, (c.strip() for c in line.rstrip("\n").split("|")), strict=True))

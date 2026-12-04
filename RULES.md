@@ -37,7 +37,7 @@ Checked before anything else (`src/rubin_sarc_check/fileformat.py`); the first p
 **Columns and values**
 
 - Required columns: trkSub, mode, stn, obsTime, ra, dec, rmsRA, rmsDec, astCat, mag, rmsMag, band, photCat, obsSubID;
-  `rmsCorr` is optional. Only rmsCorr, mag, rmsMag (and rmsRA/rmsDec, see Input) may be blank.
+  `rmsCorr` and `remarks` are optional. No other column is allowed. Only rmsCorr, mag, rmsMag (and rmsRA/rmsDec, see Input) may be blank.
 - mode `CCD`, stn `X05`, astCat `Gaia3`, photCat `LSST2502`, band one of `Lu Lg Lr Li Lz Ly`; trkSub 1 to 8
   characters.
 - Exact precision: obsTime `YYYY-MM-DDTHH:MM:SS.sssZ`; ra, dec 8 decimals; rmsRA, rmsDec, rmsCorr 4; mag 3;
@@ -70,7 +70,8 @@ either bound with a ≥ 30 au, or unbound with the object at least 30 au from th
 - **TNO:** all rows.
 
 The rows to submit are written in two files (`--psv-out`): the non-TNO linkages, and the TNOs separately (`.tno`
-before the extension), for the MPC's TNO queue. Each keeps the input's header and carries the checker's stamp, followed
+before the extension), for the MPC's TNO queue. The check is all or nothing: if any linkage fails, neither file is
+written. Each keeps the input's header and carries the checker's stamp, followed
 by a line of its own saying which part the file holds.
 
 All the rules below are evaluated on these rows, with the orbit fitted to them (for a TNO, the fit to all rows).
@@ -96,3 +97,30 @@ days. An **apparition** is a run of nights with no gap longer than 237 nights be
 | `tno-window` | TNO | some span whose first and last nights are fewer than 30 nights apart holds at least 8 rows on at least 6 nights |
 
 A linkage passes if every rule that applies passes.
+
+## Rubin verification (Rubin staff only)
+
+`--rubin-verify` adds checks that need Rubin's internal databases; only Rubin staff can run them. They run after the
+file-format checks and before the orbit fits.
+
+| Rule | Applies to | Passes when |
+|---|---|---|
+| `database` | all | every row of the linkage (single nights included) is found in `ssp.SubmittableSources` by its obsSubID, and its values agree with the database's (below) |
+
+An obsSubID `LSST-<processing>-<id>` names the row whose `processing` and `id` are those (the processing is
+everything between `LSST-` and the last `-`). Nothing else is used to find a row: a row not found under its own
+obsSubID fails. For a row found, each value must agree with the one derived from the database's columns, as the
+guidance asks submitters to derive it:
+
+| Field | Derived from the database | Agrees when the difference is at most |
+|---|---|---|
+| obsTime | `midpointMjdTai`, converted from TAI to UTC | 1 ms |
+| ra, dec | `ra`, `dec` | 1 mas on the sky |
+| rmsRA, rmsDec | 3600 · `raErr`, 3600 · `decErr` | 0.0001″ |
+| rmsCorr | `ra_dec_Cov` / (`raErr` · `decErr`) | 0.0001 |
+| mag, rmsMag | `psfMag`, `psfMagErr` (the PSF fit, not the trail fit) | 0.001 mag, 0.0001 mag |
+| band | `L` followed by `band` | equal |
+
+A blank agrees only with a database value that is NULL (or, for rmsCorr, with a NULL `ra_dec_Cov`, `raErr` or
+`decErr`). The tolerances are about one unit in the last decimal the guidance asks for, so values sent with a floor
+already added (0.01″ on a 0.1″ error changes it by 0.0005″) do not agree.
