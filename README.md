@@ -24,6 +24,7 @@ The first run downloads about 1.4 GB of planetary ephemeris data used for orbit 
 
 - ADES PSV, version 2022, with the header, columns and precision the guidance asks for (the checker tests all of
   it first, and stops at the first problem, saying what and where).
+- No columns beyond those, except an optional `remarks`.
 - One linkage per `trkSub`; X05 observations only; each row's `obsSubID` names its Rubin data product.
 - Errors as published, with no floor added: we add the systematic floors ourselves.
 - Every row needs `rmsRA` and `rmsDec`.
