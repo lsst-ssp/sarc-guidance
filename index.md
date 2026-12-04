@@ -43,7 +43,7 @@ Linkages must comply with the MPC's [ITF-to-ITF linking rules](https://docs.mino
 
 Exceptions are possible for unusual objects or linkages, such as linkages that combine data from several surveys, or extremely urgent objects (e.g. same-night imminent impactor tracklets or recoveries). These take more effort to vet, so they must come with a rationale for their urgency. Please exercise judgement and don't overload our team.
 
-In addition, a linkage must not include detections that Rubin or the MPC has already attributed to another object. Please verify this before submitting.
+In addition, don't include known objects; please verify this before submitting.
 
 Passing our vetting does not guarantee that the MPC will accept a submission. Our decision is advisory, and the MPC makes the final call.
 
@@ -66,7 +66,7 @@ Please send observations as ADES PSV (version 2022), using values copied from th
 
 | Column | What to put |
 | --- | --- |
-| trkSub | For new objects: up to 8 characters, unique to you (use a personal prefix), never reused for a different object. Use provID or permID for known objects. |
+| trkSub | Up to 8 characters, unique to you (use a personal prefix), never reused for a different object. |
 | mode, stn | CCD, X05 |
 | obsTime | Exposure midpoint in UTC, to the millisecond, with a trailing Z (YYYY-MM-DDTHH:MM:SS.sssZ). The Rubin catalogs give midpointMjdTai, so convert TAI to UTC properly (for example with astropy); treating TAI as UTC is a 37-second error and will be rejected. |
 | ra, dec | Decimal degrees, as in the catalog, with exactly 8 decimals |
