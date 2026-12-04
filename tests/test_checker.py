@@ -2,17 +2,23 @@
 layup's data; format problems stop the run before that."""
 
 import csv
+import json
 import math
 from pathlib import Path
 
 import pytest
 
-from rubin_sarc_check import database, psv
+from rubin_sarc_check import database, known, psv
 from rubin_sarc_check.cli import main
 
 DATA = Path(__file__).parent / "data"
 EXAMPLE = (DATA / "example.psv").read_text()  # the guidance page's example
 FIRST_ROW = "|0.0215|0.0270|-0.1025|"  # rmsRA, rmsDec, rmsCorr of its first data row
+# Its first row again, 0.4 s later and 0.3" away, as a DiaSource: the same detection twice.
+AGAIN = (
+    "AA00001| CCD|X05|2025-11-15T01:57:09.945Z|  4.03074240|-39.70818066|0.0215|0.0270|-0.1025| Gaia3|22.942|0.0423|"
+    "  Lg|LSST2502|LSST-DP2-DS-746067029673903933\n"
+)
 
 
 def run(tmp_path, psv, *args):
@@ -92,6 +98,10 @@ def test_blank_error_stops_the_run_unless_weighted(tmp_path, capsys):
         ("! detector CCD", "! detector CMOS", "'! detector CCD'", None),
         ("! line Rubin DP2 Sources", "! line Rubin DP2 Sources" + " x" * 50, "longer than 100", None),
         ("0.0423|  Lg|", "0.0423|   g|", "band is 'g'", None),
+        ("LSST-DP2-S-746067029673903933\n", "LSST-DP2-S-746067029673903933\n" + AGAIN,
+         "data rows 1 and 2 are within 1 s and 1.2\"", None),
+        ("AA00002| CCD|X05|2025-07-20T09:16:02.090Z", "AA00001| CCD|X05|2025-07-20T09:16:02.090Z",
+         "trkSub AA00001 appears again", None),  # a trkSub reused for a second object
     ],
 )  # fmt: skip
 def test_format_problems_stop_the_run(tmp_path, capsys, old, new, message, override):
@@ -162,3 +172,35 @@ def test_rubin_verification_live():
     keys = {database.key(x) for x in example.data.obsSubID}
     found = database.lookup(database.connect(), keys)
     assert found == recorded(None, keys) and database.compare(example, found) == []
+
+
+def test_comment_is_optional_and_gains_the_stamp(tmp_path):
+    rc, _ = run(tmp_path, edited(tmp_path, "# comment\n! line Rubin DP2 Sources\n", ""))
+    out = (tmp_path / "out.psv").read_text()
+    assert rc == 0 and "# comment\n! line Checked by rubin-sarc-check " in out
+
+
+def test_alert_stream_linkages_pass_only_if_urgent(tmp_path):
+    psv = edited(tmp_path, "LSST-DP2-S-746067029673903933", "LSST-AP-DS-746067029673903933")
+    rc, report = run(tmp_path, psv)
+    assert rc == 1 and report["AA00001"]["failed"] == "urgent-only" and report["AA00002"]["result"] == "pass"
+    assert not (tmp_path / "out.psv").exists() and not (tmp_path / "out.tno.psv").exists()  # all or nothing
+    rc, _ = run(tmp_path, psv, "--this-is-urgent")
+    assert rc == 0 and "--this-is-urgent" in (tmp_path / "out.psv").read_text()
+
+
+def test_known_objects_pass_only_if_urgent(tmp_path, monkeypatch):
+    answers = json.loads((DATA / "example.jpl.json").read_text())  # both of the example's objects are known
+    monkeypatch.setitem(known.SERVICES, "jpl", lambda jd, ra, dec: answers[f"{jd:.8f}"])
+    rc, report = run(tmp_path, DATA / "example.psv", "--known-objects", "jpl")
+    assert rc == 1 and {t: (r["failed"], r["known"]) for t, r in report.items()} == {
+        "AA00001": ("urgent-only", "2012 LL5"),
+        "AA00002": ("urgent-only", "2025 NQ557"),
+    }
+    rc, report = run(tmp_path, DATA / "example.psv", "--known-objects", "jpl", "--this-is-urgent")
+    assert rc == 0 and report["AA00001"]["known"] == "2012 LL5"
+    # The same objects predicted 10" farther north are no match.
+    off = {k: [[n, ra, dec + 10 / 3600] for n, ra, dec in v] for k, v in answers.items() if k != "comment"}
+    monkeypatch.setitem(known.SERVICES, "jpl", lambda jd, ra, dec: off[f"{jd:.8f}"])
+    rc, report = run(tmp_path, DATA / "example.psv", "--known-objects", "jpl")
+    assert rc == 0 and report["AA00001"]["known"] == ""

@@ -31,7 +31,6 @@ Checked before anything else (`src/rubin_sarc_check/fileformat.py`); the first p
 | `# telescope` | `! design Modified Paul-Baker`, `! aperture 8.4`, `! detector CCD`, `! name Simonyi Survey Telescope - LSSTCam` |
 | `# software` | `! astrometry LSST Science Pipelines`, `! photometry LSST Science Pipelines`, and `! objectDetection` |
 | `# fundingSource` | present, with a value |
-| `# comment` | at least one `! line` |
 | every `!` line | a value of at most 100 characters (the ADES limit) |
 
 **Columns and values**
@@ -46,6 +45,10 @@ Checked before anything else (`src/rubin_sarc_check/fileformat.py`); the first p
   rmsDec, rmsMag positive.
 - obsSubID `LSST-<product>-<digits>` with product DP1-DS, DP1-S, DP2-DS, DP2-S, AP-DS or AP-S (`--any-obssubid`
   accepts any `LSST-<A>-<B>-<digits>` or `X05-...`); no obsSubID twice.
+- No two rows anywhere in the file within 1 s and 1.2″ of each other: that is the same detection twice (e.g. a
+  DiaSource and the Source of the same detection), whether in one linkage or in two.
+- The rows of each trkSub form one contiguous block: a trkSub that appears again after other rows is a trkSub
+  reused for a second object.
 - The median rmsRA and rmsDec must lie in 0.001–10″ and the median rmsMag in 0.0001–2 mag; outside, the column is
   in the wrong unit. Rows with rmsRA or rmsDec above 0.4″, or rmsMag above 1 mag, are reported as warnings.
 
@@ -95,8 +98,22 @@ days. An **apparition** is a run of nights with no gap longer than 237 nights be
 | `support` | not a TNO, exactly 3 tracklet nights | at least 2 single nights, each no more than 10 nights before the first or after the last tracklet night, have a detection within **0.6″** of the position predicted by the fit to the tracklet nights. Distance only: neither the prediction's uncertainty nor the detection's error is used. |
 | `duplicate-time` | all | no two of the linkage's rows (single nights included) in the same second (almost always a deblender parent and its child) |
 | `tno-window` | TNO | some span whose first and last nights are fewer than 30 nights apart holds at least 8 rows on at least 6 nights |
+| `urgent-only` | all | `--this-is-urgent` is given, or the linkage has no alert-stream row (obsSubID `LSST-AP-DS-…` or `LSST-AP-S-…`) and is not a known object (below) |
 
 A linkage passes if every rule that applies passes.
+
+## Known objects (`--known-objects SERVICE`)
+
+Optional, as it sends the times and positions of up to three rows of each linkage to an outside service (not the
+obsSubIDs or trkSubs). The only service is `jpl`: JPL's Small-Body Identification API, seen from X05, time in UTC,
+positions from its numerically integrated second pass.
+
+- Rows asked about: one from each of the linkage's first, middle and last nights (fewer if it has fewer nights); on
+  each of those nights, the row from the exposure that the most linkages in the file have rows in, so that the rows of
+  many linkages are asked about together, in one request per exposure.
+- A known object **matches** a row if the service predicts it within 5″ of the row.
+- The linkage is a **known object** if one object matches at least 2 of those rows. It then fails `urgent-only`
+  unless `--this-is-urgent` is given; the report names the object (column `known`).
 
 ## Rubin verification (Rubin staff only)
 

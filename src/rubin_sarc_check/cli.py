@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import database, fileformat, psv
+from . import database, fileformat, known, psv
 from .check import Options, check
 from .version import describe
 
@@ -24,6 +24,7 @@ REPORT = (
     "chi2dof",
     "rms",
     "support",
+    "known",
 )
 
 
@@ -101,6 +102,18 @@ def main(argv=None):
         action="store_true",
         help="allow the submitter 'V. Rubin LSST' (Rubin's own program code), for checking Rubin's own batches",
     )
+    p.add_argument(
+        "--this-is-urgent",
+        action="store_true",
+        help="let linkages with alert-stream rows, and known objects, pass (send them only if they are urgent, "
+        "and say why)",
+    )
+    p.add_argument(
+        "--known-objects",
+        choices=list(known.SERVICES),
+        help="ask this outside service whether each linkage is a known object (sends the times and positions of "
+        "three rows per linkage)",
+    )
     # Rubin staff only (MAINTAINING.md): checks that need Rubin's internal databases.
     p.add_argument(
         "--rubin-verify",
@@ -129,6 +142,8 @@ def main(argv=None):
         + (f" --missing-error {opt.missing_error}" if opt.missing_error is not None else "")
         + (" --any-obssubid" if a.any_obssubid else "")
         + (" --rubin-submitter" if a.rubin_submitter else "")
+        + (" --this-is-urgent" if a.this_is_urgent else "")
+        + (f" --known-objects {a.known_objects}" if a.known_objects else "")
         + (" --rubin-verify" if a.rubin_verify else "")
     )
     stamp = f"{describe()} {settings}"
@@ -137,6 +152,7 @@ def main(argv=None):
         for w in fileformat.validate(data, a.any_obssubid, a.rubin_submitter):
             print(f"WARNING: {w}")
         mismatches = database.verify(data) if a.rubin_verify else None
+        objects = known.known(data, psv.mjd_utc(data.data.obsTime), a.known_objects) if a.known_objects else {}
         results = check(data, opt, a.cache_dir or default_cache_dir(), jobs)
     except ValueError as e:  # a format problem, or a blank error without --missing-error
         print(f"rubin-sarc-check: {e}", file=sys.stderr)
@@ -144,6 +160,7 @@ def main(argv=None):
 
     if mismatches is not None:
         rubin_verification(data, mismatches, results, a.rubin_report, stamp)
+    urgent_only(data, objects, results, a.this_is_urgent)
     for r in results:
         if not r.passed:
             print(f"FAIL {r.trkSub}: {' '.join(k for k, v in r.rules.items() if not v)}")
@@ -181,6 +198,18 @@ def main(argv=None):
             psv.write(path, data, rows, opt.error_floor, opt.mag_floor, [f"Checked by {stamp}", f"this file: {what}"])
             print(f"{path}: {len(chosen)} {what}, {len(rows)} rows")
     return 0 if len(passed) == len(results) else 1
+
+
+def urgent_only(data, objects, results, urgent):
+    """The rule `urgent-only`: linkages with an alert-stream row, or known objects (objects: {trkSub: designation}),
+    pass only with --this-is-urgent."""
+    alert = {t for t, x in zip(data.data.trkSub, data.data.obsSubID, strict=True) if x.startswith("LSST-AP-")}
+    for r in results:
+        r.rules["urgent-only"] = urgent or not (r.trkSub in alert or r.trkSub in objects)
+        if r.trkSub in objects:
+            r.info["known"] = objects[r.trkSub]
+    if objects:
+        print(f"Known objects: {', '.join(f'{t} ({name})' for t, name in objects.items())}")
 
 
 def rubin_verification(data, mismatches, results, path, stamp):

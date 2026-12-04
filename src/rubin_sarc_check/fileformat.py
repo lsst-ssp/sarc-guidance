@@ -5,6 +5,9 @@ from datetime import UTC, datetime
 
 import numpy as np
 
+from .psv import mjd_utc
+from .rules import sep
+
 REQUIRED = ("trkSub", "mode", "stn", "obsTime", "ra", "dec", "rmsRA", "rmsDec", "astCat", "mag", "rmsMag", "band",
             "photCat", "obsSubID")  # fmt: skip
 OPTIONAL = ("rmsCorr", "remarks")  # no other column is allowed
@@ -24,6 +27,7 @@ ANY_OBS_SUB_ID = re.compile(r"LSST-[A-Za-z0-9]+-[A-Za-z0-9]+-\d+|X05-.+")  # --a
 FIRST_NIGHT = datetime(2024, 10, 1, tzinfo=UTC)  # before DP1's first observations
 RUBIN_SUBMITTER = "V. Rubin LSST"  # Rubin's own program code
 WARN = {"rmsRA": 0.4, "rmsDec": 0.4, "rmsMag": 1.0}  # sanity warn bounds (ssp-submit's)
+DUPLICATE_TIME, DUPLICATE_SEP = 1.0, 1.2  # s, arcsec: two rows this close are the same detection
 PLAUSIBLE = {"rmsRA": (1e-3, 10.0), "rmsDec": (1e-3, 10.0), "rmsMag": (1e-4, 2.0)}  # median: otherwise a wrong unit
 
 
@@ -84,7 +88,6 @@ def check_header(head, rubin_submitter):
     need("fundingSource")
     if not blocks["fundingSource"][0]:
         raise FormatError(f"line {blocks['fundingSource'][2]}: '# fundingSource' needs a value")
-    need("comment", "line")
     for n, line in enumerate(head[:-1], 1):
         if line.startswith("!") and len(line.rstrip("\n")[1:].strip().partition(" ")[2]) > LINE_MAX:
             raise FormatError(f"line {n}: a header value longer than {LINE_MAX} characters (the ADES limit)")
@@ -122,6 +125,31 @@ def check_row(n, row, any_obssubid):
         raise FormatError(f"{where}: obsSubID '{row['obsSubID']}' must be {products}")
 
 
+def check_trksub_blocks(trk):
+    """The rows of each trkSub are one contiguous block."""
+    done = set()
+    for n, t in enumerate(trk, 1):
+        if n > 1 and t != trk[n - 2]:
+            done.add(trk[n - 2])
+            if t in done:
+                raise FormatError(f"data row {n}: trkSub {t} appears again after other rows: a trkSub reused for "
+                                  "a second object? (each trkSub's rows must be one block)")  # fmt: skip
+
+
+def check_near_duplicates(d):
+    """No two rows within DUPLICATE_TIME and DUPLICATE_SEP: the same detection twice."""
+    t = mjd_utc(d.obsTime) * 86400
+    order = np.argsort(t, kind="stable")
+    end = np.searchsorted(t[order], t[order] + DUPLICATE_TIME, side="right")
+    for a, i in enumerate(order):
+        near = order[a + 1 : end[a]]
+        close = near[sep(d.ra[i], d.dec[i], d.ra[near], d.dec[near]) <= DUPLICATE_SEP]
+        if len(close):
+            j = min(close)
+            raise FormatError(f"data rows {min(i, j) + 1} and {max(i, j) + 1} are within {DUPLICATE_TIME:g} s and "
+                              f"{DUPLICATE_SEP:g}\": the same detection twice?")  # fmt: skip
+
+
 def validate(psv, any_obssubid=False, rubin_submitter=False):
     """Check the file's header, columns and values; raise FormatError at the first problem. Returns warnings."""
     check_header(psv.head, rubin_submitter)
@@ -141,6 +169,8 @@ def validate(psv, any_obssubid=False, rubin_submitter=False):
                 f"data row {n}: obsSubID {row['obsSubID']} already appears in data row {seen[row['obsSubID']]}"
             )
         seen[row["obsSubID"]] = n
+    check_trksub_blocks(psv.data.trkSub)
+    check_near_duplicates(psv.data)
     warnings = []
     for c, (lo, hi) in PLAUSIBLE.items():
         x = np.array([float(v) for v in psv.data[c] if v != ""], dtype=float)
