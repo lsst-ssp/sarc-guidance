@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
-dependencies = ["layup==1.1.0", "numpy"]
+dependencies = ["layup==1.1.0", "numpy", "tqdm"]
 
 [project.optional-dependencies]
 test = ["pytest"]

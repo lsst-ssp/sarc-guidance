@@ -10,6 +10,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
+from tqdm import tqdm
 
 from .rules import night, sep
 
@@ -150,6 +151,7 @@ def known(psv, mjd, service):
         exposures[d.obsTime[i]].append(i)
     with ThreadPoolExecutor(PARALLEL) as pool:
         answers = pool.map(lambda t: identify(jd[exposures[t][0]], d.ra[exposures[t]], d.dec[exposures[t]]), exposures)
+        answers = list(tqdm(answers, "Known objects: candidates", len(exposures), unit="exposure"))
         candidates = [
             (d.trkSub[i], name)
             for rows, objects in zip(exposures.values(), answers, strict=True)
@@ -158,6 +160,7 @@ def known(psv, mjd, service):
         ]
         rows = {k: checked_rows(d, mjd, k, first[k]) for k, _ in candidates}
         where = pool.map(lambda c: ephemeris(c[1], jd[rows[c[0]]]), candidates)
+        where = list(tqdm(where, "Known objects: confirming", len(candidates), unit="candidate"))
         found = {}
         for (k, name), positions in zip(candidates, where, strict=True):
             near = sep(d.ra[rows[k]], d.dec[rows[k]], *np.array(positions).T) <= MATCH
