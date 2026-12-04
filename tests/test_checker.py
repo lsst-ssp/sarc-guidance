@@ -6,9 +6,10 @@ import json
 import math
 from pathlib import Path
 
+import numpy as np
 import pytest
 
-from rubin_sarc_check import database, known, psv
+from rubin_sarc_check import catalogue, database, known, psv
 from rubin_sarc_check.cli import main
 
 DATA = Path(__file__).parent / "data"
@@ -216,3 +217,34 @@ def test_known_objects_pass_only_if_urgent(tmp_path, monkeypatch):
     monkeypatch.setitem(known.SERVICES, "jpl", recorded_jpl(shift=10))
     rc, report = run(tmp_path, DATA / "example.psv", "--known-objects", "jpl")
     assert rc == 0 and report["AA00001"]["known"] == ""
+
+
+def small_catalogue(cache, monkeypatch, arc=None, last=None):
+    """A cache directory holding layup's data, with tests/data/example.catalogue.json in place of the MPC's
+    catalogue; optionally with every orbit from an arc of arc days that ended at last (JD)."""
+    from layup.utilities.cache_location import default_cache_dir
+
+    cache.mkdir()
+    for f in (f for f in default_cache_dir().iterdir() if f.name != "mpc"):  # the real catalogue stays out
+        (cache / f.name).symlink_to(f)
+    c = json.loads((DATA / "example.catalogue.json").read_text())
+    rows = [tuple(math.nan if x is None else x for x in r[1:]) for r in c["rows"]]
+    el = np.array(rows, [(n, "f8") for n in c["columns"][1:]])
+    if arc is not None:
+        el["arc"], el["last"] = arc, last
+    names = np.array([r[0] for r in c["rows"]])
+    monkeypatch.setattr(catalogue, "load", lambda cache_dir: (names, el, "test"))
+    return str(cache)
+
+
+def test_known_objects_local(tmp_path, monkeypatch):
+    local = ("--known-objects", "local", "--jobs", "2", "--cache-dir")
+    rc, report = run(tmp_path, DATA / "example.psv", *local, small_catalogue(tmp_path / "a", monkeypatch))
+    assert rc == 1 and {t: (r["failed"], r["known"]) for t, r in report.items()} == {
+        "AA00001": ("urgent-only", "2012 LL5"),
+        "AA00002": ("urgent-only", "2025 NQ557"),
+    }
+    assert "(MPC catalogue of test)" in (tmp_path / "report.csv").read_text().splitlines()[0]
+    # Orbits from a 3-day arc that ended years before the data are too uncertain to count.
+    rc, report = run(tmp_path, DATA / "example.psv", *local, small_catalogue(tmp_path / "b", monkeypatch, 3, 2457000.5))
+    assert rc == 0 and report["AA00001"]["known"] == report["AA00002"]["known"] == ""

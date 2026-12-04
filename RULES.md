@@ -102,14 +102,21 @@ days. An **apparition** is a run of nights with no gap longer than 237 nights be
 
 A linkage passes if every rule that applies passes.
 
-## Known objects (`--known-objects SERVICE`)
+## Known objects (`--known-objects SOURCE`)
 
-Optional, as it sends the times and positions of a few rows of each linkage to an outside service (not the
-obsSubIDs or trkSubs). The only service is `jpl`: JPL's ephemerides of known objects, seen from X05.
+Optional. The known objects' positions, seen from X05, come from one of:
+
+- `local`: the MPC's orbit catalogue (MPCORB and the comets' elements, downloaded daily), integrated here. Nothing
+  is sent anywhere. The report's first line gives the catalogue's date.
+- `jpl`: JPL's ephemerides. This sends the times and positions of a few rows of each linkage to JPL (not the
+  obsSubIDs or trkSubs).
 
 A linkage is a **known object** if one known object is predicted within 5″ of its rows on at least two different
 nights (of the few rows asked about). It then fails `urgent-only` unless `--this-is-urgent` is given; the report
 names the object (column `known`).
+
+With `local`, an orbit determined from an arc of under 7 days does not count at a time more than 3 months before the
+arc's first observation or after its last: its predicted position is too uncertain there.
 
 ## Rubin verification (Rubin staff only)
 

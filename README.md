@@ -58,13 +58,14 @@ used (read it with e.g. `comment_prefix="#"` in polars, `comment="#"` in pandas)
 | Option | Default | |
 |---|---|---|
 | `--report FILE` | | write the per-linkage report |
-| `--jobs N`, `-j N` | all available CPUs | linkages checked in parallel |
-| `--cache-dir DIR` | layup's own | where the ephemeris data is kept |
+| `--jobs N`, `-j N` | all available CPUs, at most 32 | processes run in parallel |
+| `--cache-dir DIR` | layup's own | where the ephemeris data, and the MPC catalogue for `--known-objects local`, are kept |
 | `--error-floor ARCSEC` | 0.01 | systematic error added in quadrature to `rmsRA`/`rmsDec` |
 | `--mag-floor MAG` | 0.01 | systematic error added in quadrature to `rmsMag` |
 | `--min-tracklet-sep ARCSEC` | 1.2 | the tracklet rule: first-to-last motion on the night |
 | `--min-tracklet-duration MIN` | 0 | the tracklet rule: first-to-last time on the night |
-| `--known-objects jpl` | off | ask JPL whether each linkage is a known object (sends the times and positions of a few rows per linkage; can take a while for a large file) |
+| `--known-objects local` | off | check whether each linkage is a known object, from the MPC's catalogue, computed here: nothing is sent anywhere. Downloads the catalogue (~0.2 GB) once a day; the first run on data from a new month also integrates the whole catalogue to it, which takes a few minutes and is kept |
+| `--known-objects jpl` | off | the same check, asking JPL instead (sends the times and positions of a few rows per linkage; can take a while for a large file) |
 | `--this-is-urgent` | off | let linkages with alert-stream rows, and known objects, pass: send these only if they are urgent, and say why |
 | `--version` | | print the version and the commit it was built from |
 

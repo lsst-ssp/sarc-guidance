@@ -28,6 +28,13 @@ REPORT = (
 )
 
 
+MAX_JOBS = 32  # a polite default on shared machines
+
+
+def default_jobs():
+    return min(MAX_JOBS, available_cpus())
+
+
 def available_cpus():
     """CPUs this process may use: its CPU affinity (which follows a cgroup cpuset, as under Slurm), capped by the
     cgroup v2 CPU quota (cpu.max) of its cgroup and every parent, as set in containers."""
@@ -60,9 +67,13 @@ def main(argv=None):
         "--jobs",
         "-j",
         type=int,
-        help=f"linkages checked in parallel (default: every CPU available to this process, here {available_cpus()})",
+        help=f"processes run in parallel (default: every CPU available to this process, at most {MAX_JOBS}; here {default_jobs()})",
     )
-    p.add_argument("--cache-dir", help="layup's data directory (default: layup's own, ~1.4 GB downloaded on first use)")
+    p.add_argument(
+        "--cache-dir",
+        help="where the ephemeris data (~1.4 GB) and, with --known-objects local, the MPC catalogue (~0.2 GB, daily) "
+        "and its snapshots are kept (default: layup's own)",
+    )
     p.add_argument(
         "--min-tracklet-sep",
         type=float,
@@ -110,9 +121,9 @@ def main(argv=None):
     )
     p.add_argument(
         "--known-objects",
-        choices=list(known.SERVICES),
-        help="ask this outside service whether each linkage is a known object (sends the times and positions of a "
-        "few rows per linkage)",
+        choices=known.CHOICES,
+        help="check whether each linkage is a known object: local (from the MPC's catalogue, computed here) or jpl "
+        "(sends JPL the times and positions of a few rows per linkage)",
     )
     # Rubin staff only (MAINTAINING.md): checks that need Rubin's internal databases.
     p.add_argument(
@@ -134,7 +145,7 @@ def main(argv=None):
         mag_floor=a.mag_floor,
         missing_error=a.missing_error,
     )
-    jobs = a.jobs or available_cpus()
+    jobs = a.jobs or default_jobs()
     # The code and every setting that affects the result, at the top of every output.
     settings = (
         f"--error-floor {opt.error_floor} --mag-floor {opt.mag_floor} --min-tracklet-sep {opt.min_tracklet_sep} "
@@ -152,7 +163,13 @@ def main(argv=None):
         for w in fileformat.validate(data, a.any_obssubid, a.rubin_submitter):
             print(f"WARNING: {w}")
         mismatches = database.verify(data) if a.rubin_verify else None
-        objects = known.known(data, psv.mjd_utc(data.data.obsTime), a.known_objects) if a.known_objects else {}
+        objects, catalogue = {}, None
+        if a.known_objects:
+            cache_dir = a.cache_dir or default_cache_dir()
+            objects, catalogue = known.known(data, psv.mjd_utc(data.data.obsTime), a.known_objects, cache_dir, jobs)
+        if catalogue:
+            stamp += f" (MPC catalogue of {catalogue})"
+            print(f"Known objects: the MPC catalogue of {catalogue}")
         results = check(data, opt, a.cache_dir or default_cache_dir(), jobs)
     except ValueError as e:  # a format problem, or a blank error without --missing-error
         print(f"rubin-sarc-check: {e}", file=sys.stderr)
