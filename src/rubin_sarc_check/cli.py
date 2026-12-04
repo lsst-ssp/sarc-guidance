@@ -111,8 +111,8 @@ def main(argv=None):
     p.add_argument(
         "--known-objects",
         choices=list(known.SERVICES),
-        help="ask this outside service whether each linkage is a known object (sends the times and positions of "
-        "three rows per linkage)",
+        help="ask this outside service whether each linkage is a known object (sends the times and positions of a "
+        "few rows per linkage)",
     )
     # Rubin staff only (MAINTAINING.md): checks that need Rubin's internal databases.
     p.add_argument(

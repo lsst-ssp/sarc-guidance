@@ -64,7 +64,7 @@ used (read it with e.g. `comment_prefix="#"` in polars, `comment="#"` in pandas)
 | `--mag-floor MAG` | 0.01 | systematic error added in quadrature to `rmsMag` |
 | `--min-tracklet-sep ARCSEC` | 1.2 | the tracklet rule: first-to-last motion on the night |
 | `--min-tracklet-duration MIN` | 0 | the tracklet rule: first-to-last time on the night |
-| `--known-objects jpl` | off | ask JPL's Small-Body Identification API whether each linkage is a known object (sends the times and positions of up to three rows per linkage; can take an hour or more for a large file) |
+| `--known-objects jpl` | off | ask JPL whether each linkage is a known object (sends the times and positions of a few rows per linkage; can take a while for a large file) |
 | `--this-is-urgent` | off | let linkages with alert-stream rows, and known objects, pass: send these only if they are urgent, and say why |
 | `--version` | | print the version and the commit it was built from |
 
