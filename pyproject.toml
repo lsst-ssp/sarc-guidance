@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "BSD-3-Clause"
 license-files = ["LICENSE"]
-dependencies = ["layup==1.1.0", "assist", "rebound", "spiceypy", "numpy", "tqdm"]
+dependencies = ["layup==1.1.0", "assist", "rebound", "spiceypy", "numpy", "tqdm", "cryptography>=47"]
 
 [project.optional-dependencies]
 test = ["pytest"]
@@ -18,6 +18,8 @@ rubin = ["clickhouse-connect", "astropy"]  # --rubin-verify, Rubin staff only
 
 [project.scripts]
 rubin-sarc-check = "rubin_sarc_check.cli:main"
+rubin-sarc-verify = "rubin_sarc_check.sigcli:verify"
+rubin-sarc-key = "rubin_sarc_check.sigcli:key"
 
 # The version is the latest vX.Y.Z tag (the same tags that publish the guidance), with the distance and commit id
 # appended between tags. hatch_build.py writes it, the full commit id and whether the tree had uncommitted changes

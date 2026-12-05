@@ -77,6 +77,19 @@ Change the tracklet options only to explore. The guidance's rules use the defaul
 [RULES.md](RULES.md) states every rule exactly, with the identifier the report uses. The guidance states them in
 prose.
 
+## Verify a signed file
+
+Files Rubin returns for submission carry Rubin's signature in their header, as ADES comment lines. To check that
+a file is the one Rubin signed, unchanged:
+
+```sh
+rubin-sarc-verify file.psv
+```
+
+It prints `VALID` or `INVALID` with the signatures found, and exits with status 1 if a file is not valid. A signed
+file must travel unchanged: converting its line endings breaks the signature. [SIGNING.md](SIGNING.md) states the
+format and how to check a signature with OpenSSL alone.
+
 ## Questions
 
 Open an issue in this repository, or contact Rubin's SARC contact through the form linked in the guidance.

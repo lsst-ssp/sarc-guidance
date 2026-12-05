@@ -7,7 +7,7 @@ import os
 import sys
 from pathlib import Path
 
-from . import database, fileformat, known, psv
+from . import database, fileformat, known, psv, signing
 from .check import Options, check
 from .version import describe
 
@@ -62,6 +62,14 @@ def main(argv=None):
         "--psv-out",
         help="write the rows to submit to the MPC here: passing non-TNO linkages; passing TNOs go to the same name "
         "with .tno before the extension, for the MPC's TNO queue",
+    )
+    # Rubin only, like --psv-out: Rubin signs the files it returns (SIGNING.md).
+    p.add_argument(
+        "--sign",
+        action="append",
+        metavar="KEYFILE",
+        help="with --psv-out: sign the files written with this private key (PEM; repeat for more signatures; "
+        "the passphrase of an encrypted key from RUBIN_SIG_PASSPHRASE)",
     )
     p.add_argument(
         "--jobs",
@@ -141,6 +149,9 @@ def main(argv=None):
     p.add_argument("--rubin-report", help="with --rubin-verify: write every row that fails it here (CSV)")
     p.add_argument("--version", action="version", version=describe())
     a = p.parse_args(argv)
+    if a.sign and not a.psv_out:
+        p.error("--sign needs --psv-out")
+    keys = [signing.load_private(k) for k in a.sign or []]  # before the work, so a bad key fails fast
 
     from layup.utilities.cache_location import default_cache_dir
 
@@ -221,6 +232,8 @@ def main(argv=None):
                 continue
             rows = [i for r in chosen for i in r.rows]
             psv.write(path, data, rows, opt.error_floor, opt.mag_floor, [f"Checked by {stamp}", f"this file: {what}"])
+            if keys:
+                path.write_bytes(signing.sign(path.read_bytes(), keys))
             print(f"{path}: {len(chosen)} {what}, {len(rows)} rows")
     return 0 if len(passed) == len(results) else 1
 

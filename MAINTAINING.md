@@ -54,6 +54,25 @@
   nothing: if any linkage fails, neither file is written. It is in `--help` but deliberately not in the README, so that submitters send
   their linkages to us rather than straight to the MPC.
 
+## Signing (Rubin staff only)
+
+[SIGNING.md](SIGNING.md) states the format (RUBIN-SIG v1) and how signatures are verified;
+`src/rubin_sarc_check/signing.py` implements it. Change SIGNING.md first.
+
+- `--sign KEYFILE` (with `--psv-out`, repeatable) signs each file written, one signature per key. It is in `--help`,
+  not the README. The checker drops any signature block from a file it rewrites.
+- `rubin-sarc-key NAME ALGS OUT.pem` makes a key (`ed25519`, `ml-dsa-65` or the composite `ed25519+ml-dsa-65`),
+  writes the private key (mode 0600; encrypted if `RUBIN_SIG_PASSPHRASE` is set, which is also where `--sign` reads
+  the passphrase from) and prints its entry for `src/rubin_sarc_check/keys.json` and its fingerprint. Private keys
+  never go in the repository.
+- `keys.json` is the key list bundled with the checker; `rubin-sarc-verify` uses it unless given `--keys`. Adding
+  or retiring a key (set `retired` to the date) is a change to it, released with a version tag. A composite key is
+  one entry; its halves are never listed on their own.
+- The default policy (`signing.POLICY`) requires one valid signature by a current `rubin` key with an accepted
+  algorithm. When Ed25519 alone is no longer acceptable (NIST deprecates it after 2030), drop `ed25519` from it.
+- Plan: start with Ed25519; move to `ed25519+ml-dsa-65` once the MPC confirms that a `# comment` block of ~65 lines
+  is fine.
+
 ## Rubin verification (Rubin staff only)
 
 Nothing in this section applies to submitters: it needs Rubin's internal databases and an account on them.

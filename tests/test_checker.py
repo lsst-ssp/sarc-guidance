@@ -8,8 +8,9 @@ from pathlib import Path
 
 import numpy as np
 import pytest
+from cryptography.hazmat.primitives.asymmetric import ed25519
 
-from rubin_sarc_check import catalogue, cli, database, known, psv
+from rubin_sarc_check import catalogue, cli, database, known, psv, sigcli, signing
 
 
 def main(argv):
@@ -254,3 +255,55 @@ def test_known_objects_local(tmp_path, monkeypatch, capsys):
     # Orbits from a 3-day arc that ended years before the data are too uncertain to count.
     rc, report = run(tmp_path, DATA / "example.psv", *local, small_catalogue(tmp_path / "b", monkeypatch, 3, 2457000.5))
     assert rc == 0 and report["AA00001"]["known"] == report["AA00002"]["known"] == ""
+
+
+@pytest.fixture(scope="module")
+def signed(tmp_path_factory):
+    """The guidance example's non-TNO file as the checker writes it, signed by a composite Rubin key; and the path of
+    a key list holding that key."""
+    d = tmp_path_factory.mktemp("signed")
+    rubin = signing.new_key("ed25519+ml-dsa-65", d / "rubin.pem")
+    (d / "keys.json").write_text(json.dumps({"keys": [signing.key_entry("rubin-test", "rubin", rubin)]}))
+    assert main([str(DATA / "example.psv"), "--psv-out", str(d / "out.psv"), "--sign", str(d / "rubin.pem")]) == 0
+    return (d / "out.psv").read_bytes(), d / "keys.json"
+
+
+def verified(data, keys, tmp_path, capsys):
+    (tmp_path / "file.psv").write_bytes(data)
+    rc = sigcli.verify([str(tmp_path / "file.psv"), "--keys", str(keys)])
+    return rc == 0, capsys.readouterr().out
+
+
+def without(data, prefix):
+    return b"".join(x for x in data.splitlines(keepends=True) if not x.startswith(prefix))
+
+
+def test_signature_catches_tampering(signed, tmp_path, capsys):
+    data, keys = signed
+    assert b"! line RUBIN-SIG:1:ml-dsa-65:062:" in data and verified(data, keys, tmp_path, capsys)[0]
+    # One digit of the last row changed.
+    digit = data[-2] - ord("0")
+    assert not verified(data[:-2] + str((digit + 1) % 10).encode() + b"\n", keys, tmp_path, capsys)[0]
+    # The required signature stripped: the file is no longer signed by Rubin.
+    ok, out = verified(without(data, b"! line RUBIN-SIG:1:"), keys, tmp_path, capsys)
+    assert not ok and "rubin key (ed25519, ed25519+ml-dsa-65, ml-dsa-65): none" in out
+    # Half of the composite removed: the Ed25519 half alone is not a signature by any key.
+    ok, out = verified(without(data, b"! line RUBIN-SIG:1:ml-dsa-65:"), keys, tmp_path, capsys)
+    assert not ok and "its parts (ed25519) are not its key's (ed25519+ml-dsa-65)" in out
+
+
+def test_other_signatures_change_nothing(signed, tmp_path, capsys):
+    data, keys = signed
+    # Renumbered, and with a signature by an unknown key added: still valid, the unknown one reported.
+    extra = signing.sign(data.replace(b"RUBIN-SIG:1:", b"RUBIN-SIG:7:"), [[ed25519.Ed25519PrivateKey.generate()]])
+    ok, out = verified(extra, keys, tmp_path, capsys)
+    assert ok and "signature 7 (rubin-test, rubin, ed25519+ml-dsa-65)" in out
+    assert "other: signature 8 (" in out and "unknown key" in out
+    # A copy of the Rubin signature with its first character changed is reported, and changes nothing either.
+    lines = [x for x in data.splitlines(keepends=True) if x.startswith(b"! line RUBIN-SIG:1:")]
+    bogus = [x.replace(b"RUBIN-SIG:1:", b"RUBIN-SIG:2:") for x in lines]
+    first = len(b"! line RUBIN-SIG:2:ed25519:001:")
+    bogus[1] = bogus[1][:first] + (b"B" if bogus[1][first : first + 1] == b"A" else b"A") + bogus[1][first + 1 :]
+    at = data.index(lines[-1]) + len(lines[-1])
+    ok, out = verified(data[:at] + b"".join(bogus) + data[at:], keys, tmp_path, capsys)
+    assert ok and "other: signature 2 (rubin-test, rubin, ed25519+ml-dsa-65): ed25519 does not verify" in out

@@ -12,6 +12,7 @@ exclude:
   - MAINTAINING.md
   - LICENSE
   - RULES.md
+  - SIGNING.md
   - CLAUDE.md
   - pyproject.toml
   - hatch_build.py

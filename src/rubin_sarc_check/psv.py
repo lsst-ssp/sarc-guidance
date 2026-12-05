@@ -9,6 +9,7 @@ import numpy as np
 NUMERIC = ("ra", "dec", "rmsRA", "rmsDec")  # parsed as floats; a blank is NaN
 LINE_MAX = 100  # ADES: the longest value of a header "! line"
 MJD0 = datetime(1858, 11, 17, tzinfo=UTC)
+SIGNATURE = "! line RUBIN-SIG:"  # the lines of a signature block (SIGNING.md)
 
 
 @dataclass
@@ -37,9 +38,11 @@ def write(path, psv, rows, error_floor, mag_floor, comments):
     (indices) in file order, with error_floor (arcsec) added in quadrature to rmsRA and rmsDec, rmsCorr rescaled to
     keep the covariance, and mag_floor (mag) added in quadrature to rmsMag. Blank values stay blank."""
     names = list(psv.data.dtype.names)
+    head = [x for x in psv.head if not x.startswith(SIGNATURE)]  # a new file: any old signatures are void
     with open(path, "w") as f:
-        f.writelines(with_comments(psv.head, comments))
-        f.writelines(with_floor(psv.lines[i], names, error_floor, mag_floor) for i in sorted(rows))
+        f.writelines(with_comments(head, comments))
+        rows = (psv.lines[i].rstrip("\n") + "\n" for i in sorted(rows))  # the last row ends with a newline too
+        f.writelines(with_floor(row, names, error_floor, mag_floor) for row in rows)
 
 
 def with_comments(head, comments):
