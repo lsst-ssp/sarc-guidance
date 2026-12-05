@@ -74,7 +74,7 @@
 - The default policy (`signing.POLICY`) requires one valid signature by a current `rubin` key with an accepted
   algorithm. When Ed25519 alone is no longer acceptable (NIST deprecates it after 2030), drop `ed25519` from it
   and retire the Ed25519-only keys: only then do the composite keys protect against a quantum computer.
-- Plan: start with Ed25519; move to `mldsa65-ed25519-sha512` once the MPC confirms that a `# comment` block of ~85
+- Plan: start with Ed25519; move to `mldsa65-ed25519-sha512` once the MPC confirms that a `# comment` block of ~65
   lines is fine.
 
 ## Rubin verification (Rubin staff only)

@@ -57,30 +57,32 @@ block.)
 ! line this file: non-TNO linkages
 ! line RUBIN-SIG:v1
 ! line RUBIN-SIG:1:key:<fingerprint>
-! line RUBIN-SIG:1:ed25519:001:<base64>
-! line RUBIN-SIG:1:ed25519:002:<base64>
+! line RUBIN-SIG:1:alg:ed25519
+! line RUBIN-SIG:1:001:<base64>
+! line RUBIN-SIG:1:002:<base64>
 ! line RUBIN-SIG:2:key:<fingerprint>
-! line RUBIN-SIG:2:mldsa65-ed25519-sha512:001:<base64>
+! line RUBIN-SIG:2:alg:mldsa65-ed25519-sha512
+! line RUBIN-SIG:2:001:<base64>
 ...
-! line RUBIN-SIG:2:mldsa65-ed25519-sha512:081:<base64>
+! line RUBIN-SIG:2:060:<base64>
 ```
 
 - `RUBIN-SIG:v1` opens the block, once.
 - `<n>` numbers a signature: a positive integer, unique in the file. It is not signed, so signatures can be
   renumbered, removed, added or merged from other copies of the file freely.
-- Each signature is a `key` line followed by its signature lines, all naming its algorithm. A signature's lines are
-  contiguous.
+- Each signature is a `key` line, an `alg` line, then its signature lines. A signature's lines are contiguous.
 - `<fingerprint>`: 64 hex digits, the SHA-256 of the key's DER SubjectPublicKeyInfo. For a composite key, that of
   RFC 10073 (algorithm `1.3.6.1.5.5.7.6.48`, no parameters; the ML-DSA-65 public key followed by the Ed25519 one).
-- The signature, in standard base64 (RFC 4648, with padding), in chunks of at most 56 characters, numbered `001`,
-  `002`, ... in order with no gaps.
+- `alg` names the signature's algorithm, for people reading the file. It is not signed and plays no part in
+  verification: the algorithm is the key list's.
+- The signature, in standard base64 (RFC 4648, with padding), in chunks of at most 76 characters (as in MIME, RFC
+  2045), numbered `001`, `002`, ... in order with no gaps.
 - Each line of the block is exactly as shown, ending in a bare line feed: no carriage return, no other white space.
 - Every `RUBIN-SIG` line must be in this block. A line elsewhere, a broken block, or a file not ending with a line
   feed makes the file malformed, and invalid.
 
-Every value is within the ADES limit of 100 characters (`RUBIN-SIG:9999:mldsa65-ed25519-sha512:001:` and 56
-characters is 98). An Ed25519 signature takes 2 lines, an ML-DSA-65 signature 79, a composite 81 (plus the `key`
-line).
+Every value is within the ADES limit of 100 characters (`RUBIN-SIG:9999:001:` and 76 characters is 95). An Ed25519
+signature takes 2 lines, an ML-DSA-65 signature 59, a composite 60 (plus the `key` and `alg` lines).
 
 ## Keys
 
@@ -95,9 +97,8 @@ own, and each fingerprint names one entry.
 ## Verification
 
 1. If the file is malformed, it is **invalid**.
-2. Each signature is checked on its own. It is valid if its fingerprint is in the key list, its algorithm is that
-   key's, and it verifies with the list's public key. The algorithm is always taken from the list, never from the
-   file.
+2. Each signature is checked on its own. It is valid if its fingerprint is in the key list and it verifies with the
+   list's public key and algorithm. The algorithm is always taken from the list, never from the file's `alg` line.
 3. A policy names the signatures required. The default requires one: a valid signature by a current `rubin` key
    (not retired) with an accepted algorithm, `ed25519`, `mldsa65-ed25519-sha512` or `ml-dsa-65`.
 4. The file is **valid** if and only if every requirement is met, each by a signature of its own, and no two by
@@ -114,20 +115,20 @@ For signature 1, an Ed25519 key whose public key is in `ed.pem` (from `keys.json
 
 ```sh
 LC_ALL=C grep -v '^! line RUBIN-SIG:' file.psv | openssl dgst -sha512 -binary > digest
-LC_ALL=C grep '^! line RUBIN-SIG:1:ed25519:' file.psv | cut -d: -f5 | base64 -d > sig
+LC_ALL=C grep '^! line RUBIN-SIG:1:[0-9]' file.psv | cut -d: -f4 | base64 -d > sig
 openssl pkeyutl -verify -pubin -inkey ed.pem -rawin -in digest -sigfile sig
 ```
 
-The colon after `1` keeps signature 1 from matching signature 10; `LC_ALL=C` keeps grep from treating a file with
-non-UTF-8 bytes as binary. This checks the signature only: whether the key is a current Rubin key is the key
-list's business. An ML-DSA-65 signature is checked the same way with OpenSSL 3.5 or later.
+The colon after `1` keeps signature 1 from matching signature 10, and `[0-9]` picks its signature lines;
+`LC_ALL=C` keeps grep from treating a file with non-UTF-8 bytes as binary. This checks the signature only: whether
+the key is a current Rubin key is the key list's business. An ML-DSA-65 signature is checked the same way with OpenSSL 3.5 or later.
 
 For the Ed25519 part of a composite signature 1, whose public key is in `composite.pem`, after the first line
 above (the 12 bytes of `printf` before the key make it an Ed25519 public key):
 
 ```sh
 { printf 'CompositeAlgorithmSignatures2025COMPSIG-MLDSA65-Ed25519-SHA512\000'; cat digest; } > m
-LC_ALL=C grep '^! line RUBIN-SIG:1:mldsa65-ed25519-sha512:' file.psv | cut -d: -f5 | base64 -d | tail -c 64 > sig
+LC_ALL=C grep '^! line RUBIN-SIG:1:[0-9]' file.psv | cut -d: -f4 | base64 -d | tail -c 64 > sig
 { printf '\060\052\060\005\006\003\053\145\160\003\041\000'; sed '1d;$d' composite.pem | base64 -d | tail -c 32; } > ed.der
 openssl pkeyutl -verify -pubin -keyform DER -inkey ed.der -rawin -in m -sigfile sig
 ```

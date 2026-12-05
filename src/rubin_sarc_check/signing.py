@@ -15,7 +15,7 @@ from cryptography.hazmat.primitives.asymmetric import ed25519, mldsa
 
 PREFIX = b"! line RUBIN-SIG:"
 STAMP = b"! line Checked by "  # the first line of the checker's stamp
-CHUNK = 56  # base64 characters per line
+CHUNK = 76  # base64 characters per line (as in MIME)
 COMPOSITE = "mldsa65-ed25519-sha512"  # RFC 10073's MLDSA65-Ed25519-SHA512
 ALGS = {  # name: the private key classes of its parts, in the order RFC 10073 puts them
     "ed25519": (ed25519.Ed25519PrivateKey,),
@@ -31,7 +31,7 @@ MLDSA65_PUBLIC, MLDSA65_SIGNATURE = 1952, 3309  # bytes
 KEYS = Path(__file__).with_name("keys.json")  # the key list bundled with the checker
 POLICY = {"require": [{"role": "rubin", "algs": ["ed25519", COMPOSITE, "ml-dsa-65"]}]}
 PASSPHRASE = "RUBIN_SIG_PASSPHRASE"  # environment variable: the passphrase of encrypted private keys
-LINE = re.compile(rb"([1-9][0-9]*):(?:key:([0-9a-f]{64})|([a-z0-9-]+):([0-9]{3}):([A-Za-z0-9+/=]{1,56}))")
+LINE = re.compile(rb"([1-9][0-9]*):(?:key:([0-9a-f]{64})|alg:([a-z0-9-]{1,40})|([0-9]{3}):([A-Za-z0-9+/=]{1,76}))")
 
 
 class Malformed(ValueError):
@@ -67,7 +67,7 @@ def signature(keys, d):
 def signature_lines(n, fp, alg, sig):
     """The lines of signature n."""
     chunks = textwrap.wrap(base64.b64encode(sig).decode(), CHUNK)
-    lines = [f"{n}:key:{fp}"] + [f"{n}:{alg}:{i:03d}:{c}" for i, c in enumerate(chunks, 1)]
+    lines = [f"{n}:key:{fp}", f"{n}:alg:{alg}"] + [f"{n}:{i:03d}:{c}" for i, c in enumerate(chunks, 1)]
     return [PREFIX + x.encode() + b"\n" for x in lines]
 
 
@@ -112,7 +112,7 @@ def verify(data, keys, policy=POLICY, today=None):
         return False, [f"malformed: {e}"]
     today = today or datetime.date.today()
     d = digest(data)
-    status = {n: check(d, alg, sig, keys.get(fp), today) for n, (fp, alg, sig) in sigs.items()}
+    status = {n: check(d, sig, keys.get(fp), today) for n, (fp, _, sig) in sigs.items()}
     good = [(n, sigs[n][0]) for n in sorted(sigs) if status[n] == "valid"]
     options = [[(n, fp) for n, fp in good if keys[fp]["role"] == r["role"] and keys[fp]["alg"] in r["algs"]]
                for r in policy["require"]]  # fmt: skip
@@ -125,9 +125,10 @@ def verify(data, keys, policy=POLICY, today=None):
             report.append(f"{want} signature {met[i]} ({describe(keys[sigs[met[i]][0]])})")
         else:
             report.append(f"{want} {'not met: no signature of its own, by a key of its own' if o else 'none'}")
-    for n, (fp, *_) in sorted(sigs.items()):
+    for n, (fp, alg, _) in sorted(sigs.items()):
         if n not in (met or []):
-            report.append(f"other: signature {n} ({describe(keys[fp]) if fp in keys else fp}): {status[n]}")
+            who = describe(keys[fp]) if fp in keys else f"{fp}, alg line {alg}"
+            report.append(f"other: signature {n} ({who}): {status[n]}")
     return met is not None, report
 
 
@@ -144,16 +145,14 @@ def match(options, taken=()):
     return None
 
 
-def check(d, alg, text, entry, today):
-    """A signature's status (alg: its algorithm as the file names it; text: its base64): valid, or why not."""
+def check(d, text, entry, today):
+    """A signature's status (text: its base64): valid, or why not."""
     if entry is None:
         return "unknown key"
-    if alg != entry["alg"]:
-        return f"its algorithm ({alg}) is not its key's ({entry['alg']})"
     try:
         verify_signature(entry["keys"], d, base64.b64decode(text, validate=True))
     except (InvalidSignature, ValueError):
-        return f"{alg} does not verify"
+        return f"{entry['alg']} does not verify"
     if entry["retired"] is not None and datetime.date.fromisoformat(entry["retired"]) <= today:
         return f"valid, but its key was retired on {entry['retired']}"
     return "valid"
@@ -307,14 +306,16 @@ def parse(data):
                 raise Malformed(f"signature {n} appears twice")
             sigs[n], last = [fp.decode(), None, []], n
             continue
-        if n != last or sigs[n][1] not in (None, alg.decode()):
+        if n != last or (alg is not None) != (sigs[n][1] is None):  # one alg line, right after the key line
             raise Malformed(f"signature {n}: a line out of place")
-        sigs[n][1] = alg.decode()
+        if alg is not None:
+            sigs[n][1] = alg.decode()
+            continue
         sigs[n][2].append(chunk)
         if int(k) != len(sigs[n][2]):
             raise Malformed(f"signature {n}: lines out of order")
     if any(not chunks for _, _, chunks in sigs.values()):
-        raise Malformed("a signature has a key line but no signature lines")
+        raise Malformed("a signature has no signature lines")
     return lines, block, {n: (fp, alg, b"".join(c)) for n, (fp, alg, c) in sigs.items()}
 
 

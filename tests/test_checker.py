@@ -299,7 +299,8 @@ ACCEPTED = "a current rubin key (ed25519, mldsa65-ed25519-sha512, ml-dsa-65)"
 def test_signature_catches_tampering(signed, tmp_path, capsys):
     data, keys, _ = signed
     ok, out = verified(data, keys, tmp_path, capsys)
-    assert ok and b"! line RUBIN-SIG:1:mldsa65-ed25519-sha512:081:" in data
+    assert ok and b"! line RUBIN-SIG:1:alg:mldsa65-ed25519-sha512\n! line RUBIN-SIG:1:001:" in data
+    assert b"! line RUBIN-SIG:1:060:" in data and b"! line RUBIN-SIG:1:061:" not in data
     # The planted stamp is gone: the stamp signed, and shown, is the checker's own.
     assert b"planted" not in data and "stamp: ! line Checked by rubin-sarc-check " in out
     # One digit of the last row changed.
@@ -323,7 +324,7 @@ def test_composite_parts_are_not_signatures(signed, tmp_path, capsys):
     data, _, rubin = signed
     edkey = next(k for k in rubin if isinstance(k, ed25519.Ed25519PrivateKey))
     (tmp_path / "half.json").write_text(json.dumps({"keys": [signing.key_entry("half", "rubin", [edkey])]}))
-    chunks = [x.split(b":")[4].rstrip() for x in data.splitlines() if x.startswith(b"! line RUBIN-SIG:1:mldsa65")]
+    chunks = [x.split(b":")[3] for x in data.splitlines() if x.startswith(b"! line RUBIN-SIG:1:0")]
     part = base64.b64decode(b"".join(chunks))[-64:]
     fp = signing.fingerprint(signing.spki([edkey.public_key()]))
     forged = after_block(without(data, b"! line RUBIN-SIG:1:"), signing.signature_lines(1, fp, "ed25519", part))
@@ -337,12 +338,12 @@ def test_other_signatures_change_nothing(signed, tmp_path, capsys):
     extra = signing.sign(data.replace(b"RUBIN-SIG:1:", b"RUBIN-SIG:7:"), [[ed25519.Ed25519PrivateKey.generate()]])
     ok, out = verified(extra, keys, tmp_path, capsys)
     assert ok and "signature 7 (rubin-test, rubin, mldsa65-ed25519-sha512)" in out
-    assert "other: signature 8 (" in out and "unknown key" in out
+    assert "other: signature 8 (" in out and ", alg line ed25519): unknown key" in out  # what the file says it is
     # A copy of the Rubin signature with its first character changed is reported, and changes nothing either.
     lines = [x for x in data.splitlines(keepends=True) if x.startswith(b"! line RUBIN-SIG:1:")]
     bogus = [x.replace(b"RUBIN-SIG:1:", b"RUBIN-SIG:2:") for x in lines]
-    first = len(b"! line RUBIN-SIG:2:mldsa65-ed25519-sha512:001:")
-    bogus[1] = bogus[1][:first] + (b"B" if bogus[1][first : first + 1] == b"A" else b"A") + bogus[1][first + 1 :]
+    first = len(b"! line RUBIN-SIG:2:001:")
+    bogus[2] = bogus[2][:first] + (b"B" if bogus[2][first : first + 1] == b"A" else b"A") + bogus[2][first + 1 :]
     ok, out = verified(after_block(data, bogus), keys, tmp_path, capsys)
     assert (
         ok
