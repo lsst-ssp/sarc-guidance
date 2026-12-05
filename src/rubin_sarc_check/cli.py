@@ -5,6 +5,7 @@ import csv
 import math
 import os
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import database, fileformat, known, psv
@@ -144,7 +145,11 @@ def main(argv=None):
 
     from layup.utilities.cache_location import default_cache_dir
 
-    data = psv.read(a.psv)
+    try:
+        data = psv.read(a.psv)
+    except ValueError as e:  # a file of several blocks
+        print(f"rubin-sarc-check: {e}", file=sys.stderr)
+        return 2
     opt = Options(
         min_tracklet_sep=a.min_tracklet_sep,
         min_tracklet_duration=a.min_tracklet_duration,
@@ -164,7 +169,7 @@ def main(argv=None):
         + (" --skip-known-objects" if a.skip_known_objects else f" --known-objects {a.known_objects}")
         + (" --rubin-verify" if a.rubin_verify else "")
     )
-    stamp = f"{describe()} {settings}"
+    stamp = f"{describe()} on {datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} {settings}"
     print(f"{stamp} --jobs {jobs}")
     try:
         for w in fileformat.validate(data, a.any_obssubid, a.rubin_submitter):

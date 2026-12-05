@@ -22,6 +22,9 @@ def read(path):
     with open(path) as f:
         lines = f.read().splitlines(keepends=True)
     k = next(i for i, line in enumerate(lines) if line[0] not in "#!")
+    second = next((i for i in range(k + 1, len(lines)) if lines[i][:1] in ("#", "!")), None)
+    if second is not None:
+        raise ValueError(f"line {second + 1}: a second header; files of several blocks are not supported: split them")
     names = [c.strip() for c in lines[k].split("|")]
     rows = [line for line in lines[k + 1 :] if line.strip()]
     cols = [np.array(c, dtype=object) for c in zip(*([c.strip() for c in r.split("|")] for r in rows), strict=True)]
@@ -39,7 +42,8 @@ def write(path, psv, rows, error_floor, mag_floor, comments):
     names = list(psv.data.dtype.names)
     with open(path, "w") as f:
         f.writelines(with_comments(psv.head, comments))
-        f.writelines(with_floor(psv.lines[i], names, error_floor, mag_floor) for i in sorted(rows))
+        rows = (psv.lines[i].rstrip("\n") + "\n" for i in sorted(rows))  # the last row ends with a newline too
+        f.writelines(with_floor(r, names, error_floor, mag_floor) for r in rows)
 
 
 def with_comments(head, comments):
