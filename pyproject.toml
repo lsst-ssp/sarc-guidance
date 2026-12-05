@@ -27,7 +27,6 @@ source = "vcs"
 
 [tool.hatch.build.hooks.custom]
 
-
 [tool.hatch.build.targets.wheel]
 packages = ["src/rubin_sarc_check"]
 

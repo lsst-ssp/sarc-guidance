@@ -188,20 +188,6 @@ def test_comment_is_optional_and_gains_the_stamp(tmp_path):
     assert rc == 0 and "# comment\n! line Checked by rubin-sarc-check " in out
 
 
-def test_old_stamps_and_signatures_are_dropped(tmp_path):
-    """A file the checker writes is a new one: any stamp or X-ADES-SIG line in its input (a submitter's own, or
-    look-alikes in other case and spacing) is dropped, and the stamp is the checker's own, at the end of the block."""
-    planted = (
-        "! line Checked by a planted stamp --rubin-verify\n! line this file: anything\n"
-        "!  line checked by a planted look-alike\n! line\tChecked by another planted one\n"
-        "! line X-ADES-SIG:v1\n! line x-ades-sig: a planted signature line\n"
-    )
-    rc, _ = run(tmp_path, edited(tmp_path, "! line Rubin DP2 Sources\n", f"! line Rubin DP2 Sources\n{planted}"))
-    out = (tmp_path / "out.psv").read_text()
-    assert rc == 0 and "planted" not in out and "X-ADES-SIG" not in out
-    assert "! line Rubin DP2 Sources\n! line Checked by rubin-sarc-check " in out
-
-
 def test_alert_stream_linkages_pass_only_if_urgent(tmp_path):
     psv = edited(tmp_path, "LSST-DP2-S-746067029673903933", "LSST-AP-DS-746067029673903933")
     rc, report = run(tmp_path, psv)

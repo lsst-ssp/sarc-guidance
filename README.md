@@ -77,22 +77,6 @@ Change the tracklet options only to explore. The guidance's rules use the defaul
 [RULES.md](RULES.md) states every rule exactly, with the identifier the report uses. The guidance states them in
 prose.
 
-## Verify a signed file
-
-Files Rubin returns for submission carry Rubin's signature in their header, as ADES comment lines. The checker
-does not verify them: [ades-sign](https://github.com/juriclab/ades-sign) does, with Rubin's key list, published with
-the guidance. To check that a file is the one Rubin signed, unchanged:
-
-```sh
-curl -sO https://lsst-ssp.github.io/sarc-guidance/keys.json
-ades-sign verify file.psv --keylist keys.json
-```
-
-It prints `VALID` or `INVALID` with the checker's stamp (its version, the time of the check and its settings), the
-digest the signatures sign (which identifies the signed file) and the signatures found, and exits with status 1 if
-a file is not valid. A signed file must travel unchanged: converting its line endings breaks the signature.
-[SIGNING.md](SIGNING.md) states what a Rubin signature means.
-
 ## Questions
 
 Open an issue in this repository, or contact Rubin's SARC contact through the form linked in the guidance.
