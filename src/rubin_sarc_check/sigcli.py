@@ -34,15 +34,15 @@ def key(argv=None):
     """rubin-sarc-key: make a new signing key and print its entry for the key list (keys.json)."""
     p = argparse.ArgumentParser(prog="rubin-sarc-key", description=key.__doc__)
     p.add_argument("name", help="the key's name in the key list, e.g. rubin-2026a")
-    p.add_argument("algs", choices=["ed25519", "ml-dsa-65", "ed25519+ml-dsa-65"], help="its algorithm(s)")
+    p.add_argument("alg", choices=list(signing.ALGS), help="its algorithm")
     p.add_argument("out", help="write the private key here (a new file; encrypted if RUBIN_SIG_PASSPHRASE is set)")
     p.add_argument("--role", default="rubin", help="its role in the key list (default: %(default)s)")
     a = p.parse_args(argv)
     password = signing.passphrase()
     if password is None:
         print(f"rubin-sarc-key: WARNING: {a.out} is not encrypted (RUBIN_SIG_PASSPHRASE is not set)", file=sys.stderr)
-    private = signing.new_key(a.algs, a.out, password)
+    private = signing.new_key(a.alg, a.out, password)
     print(json.dumps(signing.key_entry(a.name, a.role, private), indent=2))
-    public = sorted((k.public_key() for k in private), key=signing.order)
-    print(f"fingerprint: {signing.fingerprint(public)}", file=sys.stderr)
+    public = [k.public_key() for k in signing.ordered(private)]
+    print(f"fingerprint: {signing.fingerprint(signing.spki(public))}", file=sys.stderr)
     return 0
