@@ -6,25 +6,19 @@ import ades_sign
 
 KEYS = Path(__file__).with_name("keys.json")  # Rubin's key list, bundled with the checker
 POLICY = {"require": [{"role": "rubin", "algs": ["ed25519", ades_sign.COMPOSITE, "ml-dsa-65"]}]}
-STAMP = b"! line Checked by "  # the first line of the checker's stamp
+STAMP = "! line Checked by "  # the first line of the checker's stamp
 
 
-def verify(data, keys, policy=POLICY):
-    """(valid, report lines) of a PSV file's bytes, as ades_sign.verify, with the checker's stamp first."""
-    valid, report = ades_sign.verify(data, keys, policy)
-    try:
-        lines, block, _ = ades_sign.parse(data)
-    except ades_sign.Malformed:
-        return valid, report
-    found = [f"stamp: {ades_sign.printable(x.decode(errors='backslashreplace').rstrip())}" for x in stamp(lines, block)]
-    return valid, (found or ["stamp: none (no 'Checked by' line just before the signature block)"]) + report
+def report(result):
+    """The report of a Verification (ades_sign.verify), with the checker's stamp first."""
+    if result.error:
+        return result.report()
+    found = [f"stamp: {ades_sign.printable(x)}" for x in stamp(result)]
+    return (found or ["stamp: none (no 'Checked by' line just before the signature block)"]) + result.report()
 
 
-def stamp(lines, block):
-    """The stamp: the lines from the last "Checked by" line of the first "# comment" block to the signature
-    block."""
-    if block is None:
-        return []
-    start = next((i for i in range(block.start - 1, -1, -1) if lines[i].startswith(STAMP)), None)
-    head = lines[start : block.start] if start is not None else []
-    return head if all(x.startswith(b"!") for x in head) else []
+def stamp(result):
+    """The checker's stamp in a Verification: its comment lines from the last "Checked by" line on (they end at the
+    signature block)."""
+    starts = [i for i, x in enumerate(result.comments) if x.startswith(STAMP)]
+    return list(result.comments[starts[-1] :]) if starts else []

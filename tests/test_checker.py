@@ -264,8 +264,8 @@ def signed(tmp_path_factory):
     """The guidance example's non-TNO file as the checker writes it, signed by a composite Rubin key; the path of a
     key list holding that key; and its private keys. The input carries a stamp of its own, planted by the submitter."""
     d = tmp_path_factory.mktemp("signed")
-    rubin = ades_sign.new_key(ades_sign.COMPOSITE, d / "rubin.pem", "a passphrase")  # encrypted, as SIGNING.md states
-    (d / "keys.json").write_text(json.dumps({"keys": [ades_sign.key_entry("rubin-test", "rubin", rubin, EXPIRES)]}))
+    rubin = ades_sign.new_key(d / "rubin.pem", ades_sign.COMPOSITE, "a passphrase")  # encrypted
+    (d / "keys.json").write_text(json.dumps({"keys": [ades_sign.key_entry(rubin, "rubin-test", "rubin", EXPIRES)]}))
     planted = (  # the submitter's own stamp, and look-alikes in other case and spacing
         "! line Checked by a planted stamp --rubin-verify\n! line this file: anything\n"
         "!  line checked by a planted look-alike\n! line\tChecked by another planted one\n"
@@ -283,7 +283,7 @@ def signed(tmp_path_factory):
 
 def verified(data, keys, tmp_path, capsys):
     (tmp_path / "file.psv").write_bytes(data)
-    rc = sigcli.verify([str(tmp_path / "file.psv"), "--keys", str(keys)])
+    rc = sigcli.verify([str(tmp_path / "file.psv"), "--keylist", str(keys)])
     return rc == 0, capsys.readouterr().out
 
 

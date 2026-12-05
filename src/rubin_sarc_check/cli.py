@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import ades_sign
+from ades_sign.cli import private_keys
 
 from . import database, fileformat, known, psv, signing
 from .check import Options, check
@@ -72,7 +73,7 @@ def main(argv=None):
         action="append",
         metavar="KEYFILE",
         help="with --psv-out and --rubin-verify: sign the files written with this private key (PEM; repeat for more signatures; "
-        "the passphrase of an encrypted key from ADES_SIGN_PASSPHRASE)",
+        "the passphrase of an encrypted key from ADES_SIGN_PASSPHRASE, or asked for)",
     )
     p.add_argument(
         "--jobs",
@@ -154,19 +155,15 @@ def main(argv=None):
     a = p.parse_args(argv)
     if a.sign and not (a.psv_out and a.rubin_verify):
         p.error("--sign needs --psv-out and --rubin-verify")  # Rubin signs only what passed its own checks
-    password = ades_sign.passphrase()
     try:  # before the work, so a bad key fails fast
-        keys = [ades_sign.load_private(k, password) for k in a.sign or []]
-    except (TypeError, ValueError) as e:  # no passphrase, or a wrong one
+        keys = private_keys(a.sign or [])
+    except (OSError, ValueError) as e:  # no such file, no passphrase, or a wrong one
         p.error(f"--sign: {e}")
-    for k in a.sign or []:
-        if ades_sign.unencrypted(k):
-            print(f"WARNING: --sign {k}: the private key is not encrypted", file=sys.stderr)
-    for fp in ades_sign.unlisted(keys, ades_sign.keyring(signing.KEYS)):
-        print(
-            f"WARNING: --sign: key {fp} is not a current key of keys.json: its signatures will not verify",
-            file=sys.stderr,
-        )
+    rubin = ades_sign.load_keylist(signing.KEYS)
+    for key in keys:
+        if key.fingerprint not in rubin or not ades_sign.current(rubin[key.fingerprint]):
+            print(f"WARNING: --sign: key {key.fingerprint} is not a current key of keys.json: its signatures will "
+                  "not verify", file=sys.stderr)  # fmt: skip
 
     from layup.utilities.cache_location import default_cache_dir
 

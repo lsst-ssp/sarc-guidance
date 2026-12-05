@@ -3,7 +3,7 @@
 The checker signs the files it writes in X-ADES-SIG v1, the format of
 [ades-sign](https://github.com/juriclab/ades-sign): signatures in the file's own header, as `! line X-ADES-SIG:`
 comment lines at the end of its first `# comment` block. ades-sign's
-[SPEC.md](https://github.com/juriclab/ades-sign/blob/v0.1.0/SPEC.md) states the format, how signatures are
+[SPEC.md](https://github.com/juriclab/ades-sign/blob/v0.2.0/SPEC.md) states the format, how signatures are
 verified, how to check one with OpenSSL alone, and what a valid signature means. This page states what Rubin adds:
 its keys, its policy and the checker's stamp. `src/rubin_sarc_check/signing.py` implements it.
 

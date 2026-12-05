@@ -64,16 +64,17 @@ to the format go to ades-sign. [SIGNING.md](SIGNING.md) states what Rubin adds (
 - `--sign KEYFILE` (with `--psv-out` and `--rubin-verify`, repeatable) signs each file written, one signature per
   key: a Rubin signature means the file passed the database check too. It is in `--help`, not the README. The
   checker drops any signature block and stamp from a file it rewrites. It reads the passphrase of an encrypted key
-  from `ADES_SIGN_PASSPHRASE` (and removes it from its environment once read, so no worker process inherits it),
-  warns if a key is not encrypted, or is not a current key of the bundled `keys.json` (its signatures would not
-  verify), and checks every signature it makes.
-- `ades-sign keygen NAME ALG OUT.pem --role rubin [--expires YYYY-MM-DD]` (installed with the checker) makes a key
-  (`ed25519`, `ml-dsa-65` or RFC 10073's composite `mldsa65-ed25519-sha512`) that expires on the date given
-  (default: in two years), writes the private key (mode 0600; encrypted with scrypt if `ADES_SIGN_PASSPHRASE` is
-  set; it warns if not) and prints its entry for `src/rubin_sarc_check/keys.json` and its fingerprint. The scrypt
-  setting (N = 2^17) is above the default memory limit of the `openssl` command, which cannot decrypt such a key;
-  pyca `cryptography` can. Private keys never go in the repository.
-- `keys.json` is the key list bundled with the checker; `rubin-sarc-verify` uses it unless given `--keys`, and
+  from `ADES_SIGN_PASSPHRASE`, or asks for it at a terminal (and removes the variable from its environment once
+  read, so no worker process inherits it), warns if a key is not encrypted, or is not a current key of the bundled
+  `keys.json` (its signatures would not verify), and checks every signature it makes.
+- `ades-sign keygen OUT.pem --name NAME --role rubin [--alg ALG] [--expires YYYY-MM-DD]` (installed with the
+  checker) makes a key (RFC 10073's composite `mldsa65-ed25519-sha512` by default; `--alg ed25519` for now, see
+  the plan below) that expires on the date given (default: in two years). It writes the private key (mode 0600;
+  encrypted with scrypt, the passphrase from `ADES_SIGN_PASSPHRASE` or asked for) and prints its entry for
+  `src/rubin_sarc_check/keys.json` and its fingerprint. The scrypt setting (N = 2^17) is above the default memory
+  limit of the `openssl` command, which cannot decrypt such a key; pyca `cryptography` can. Private keys never go
+  in the repository.
+- `keys.json` is the key list bundled with the checker; `rubin-sarc-verify` uses it unless given `--keylist`, and
   refuses a list that is not exactly as ades-sign's SPEC.md, Keys, states. Adding or retiring a key (set `retired`
   to the date) is a change to it, released with a version tag. Retiring a key, or its expiry, invalidates every
   file it signed (SPEC.md, What a valid signature means): make a new key well before the current one expires.

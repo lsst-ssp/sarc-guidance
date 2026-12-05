@@ -12,7 +12,7 @@ license = "BSD-3-Clause"
 license-files = ["LICENSE"]
 dependencies = [
     "layup==1.1.0", "assist", "rebound", "spiceypy", "numpy", "tqdm",
-    "ades-sign @ git+https://github.com/juriclab/ades-sign@v0.1.0",  # signatures (SIGNING.md)
+    "ades-sign @ git+https://github.com/juriclab/ades-sign@v0.2.0",  # signatures (SIGNING.md)
 ]
 
 [project.optional-dependencies]
