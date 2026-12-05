@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import numpy as np
-from ades_sign import opens_comment
 
 NUMERIC = ("ra", "dec", "rmsRA", "rmsDec")  # parsed as floats; a blank is NaN
 LINE_MAX = 100  # ADES: the longest value of a header "! line"
@@ -25,7 +24,7 @@ class Psv:
 
 def read(path):
     with open(path) as f:
-        lines = re.findall(r"[^\n]*\n|[^\n]+\Z", f.read())  # as ades_sign.split: on line feeds only
+        lines = re.findall(r"[^\n]*\n|[^\n]+\Z", f.read())  # on line feeds only, as X-ADES-SIG does
     k = next(i for i, line in enumerate(lines) if line[0] not in "#!")
     second = next((i for i in range(k + 1, len(lines)) if lines[i][:1] in ("#", "!")), None)
     if second is not None:
@@ -67,11 +66,16 @@ def plain(line):
     return " ".join(line.split()).lower()
 
 
+def opens_comment(line):
+    """Whether a line opens a "# comment" block: "#" and "comment", separated by spaces or tabs (as X-ADES-SIG)."""
+    return re.fullmatch(r"[ \t]*#[ \t]+comment[ \t\r]*\n?", line) is not None
+
+
 def with_comments(head, comments):
     """head with comments ending its "# comment" block (or in a new block before the column line), each starting
     a "! line" entry of its own and wrapped into entries of at most LINE_MAX characters."""
     line = [f"! line {x}\n" for c in comments for x in textwrap.wrap(c, LINE_MAX, break_on_hyphens=False)]
-    start = next((i for i, x in enumerate(head) if opens_comment(x.encode())), None)  # as the signature block's
+    start = next((i for i, x in enumerate(head) if opens_comment(x)), None)  # as X-ADES-SIG's
     if start is None:
         return head[:-1] + ["# comment\n", *line, head[-1]]
     end = start + 1

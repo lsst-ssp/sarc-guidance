@@ -6,11 +6,10 @@ import json
 import math
 from pathlib import Path
 
-import ades_sign
 import numpy as np
 import pytest
 
-from rubin_sarc_check import catalogue, cli, database, known, psv, sigcli, signing
+from rubin_sarc_check import catalogue, cli, database, known, psv
 
 
 def main(argv):
@@ -189,6 +188,20 @@ def test_comment_is_optional_and_gains_the_stamp(tmp_path):
     assert rc == 0 and "# comment\n! line Checked by rubin-sarc-check " in out
 
 
+def test_old_stamps_and_signatures_are_dropped(tmp_path):
+    """A file the checker writes is a new one: any stamp or X-ADES-SIG line in its input (a submitter's own, or
+    look-alikes in other case and spacing) is dropped, and the stamp is the checker's own, at the end of the block."""
+    planted = (
+        "! line Checked by a planted stamp --rubin-verify\n! line this file: anything\n"
+        "!  line checked by a planted look-alike\n! line\tChecked by another planted one\n"
+        "! line X-ADES-SIG:v1\n! line x-ades-sig: a planted signature line\n"
+    )
+    rc, _ = run(tmp_path, edited(tmp_path, "! line Rubin DP2 Sources\n", f"! line Rubin DP2 Sources\n{planted}"))
+    out = (tmp_path / "out.psv").read_text()
+    assert rc == 0 and "planted" not in out and "X-ADES-SIG" not in out
+    assert "! line Rubin DP2 Sources\n! line Checked by rubin-sarc-check " in out
+
+
 def test_alert_stream_linkages_pass_only_if_urgent(tmp_path):
     psv = edited(tmp_path, "LSST-DP2-S-746067029673903933", "LSST-AP-DS-746067029673903933")
     rc, report = run(tmp_path, psv)
@@ -257,60 +270,3 @@ def test_known_objects_local(tmp_path, monkeypatch, capsys):
     # Orbits from a 3-day arc that ended years before the data are too uncertain to count.
     rc, report = run(tmp_path, DATA / "example.psv", *local, small_catalogue(tmp_path / "b", monkeypatch, 3, 2457000.5))
     assert rc == 0 and report["AA00001"]["known"] == report["AA00002"]["known"] == ""
-
-
-@pytest.fixture(scope="module")
-def signed(tmp_path_factory):
-    """The guidance example's non-TNO file as the checker writes it, signed by a composite Rubin key; the path of a
-    key list holding that key; and its private keys. The input carries a stamp of its own, planted by the submitter."""
-    d = tmp_path_factory.mktemp("signed")
-    rubin = ades_sign.new_key(d / "rubin.pem", ades_sign.COMPOSITE, "a passphrase")  # encrypted
-    (d / "keys.json").write_text(json.dumps({"keys": [ades_sign.key_entry(rubin, "rubin-test", "rubin", EXPIRES)]}))
-    planted = (  # the submitter's own stamp, and look-alikes in other case and spacing
-        "! line Checked by a planted stamp --rubin-verify\n! line this file: anything\n"
-        "!  line checked by a planted look-alike\n! line\tChecked by another planted one\n"
-        "! line x-ades-sig: a planted signature line\n"
-    )
-    (d / "in.psv").write_text(EXAMPLE.replace("! line Rubin DP2 Sources\n", f"! line Rubin DP2 Sources\n{planted}"))
-    with pytest.MonkeyPatch.context() as mp:
-        mp.setenv(ades_sign.PASSPHRASE, "a passphrase")
-        mp.setattr(database, "connect", lambda: None)
-        mp.setattr(database, "lookup", recorded)
-        argv = [str(d / "in.psv"), "--psv-out", str(d / "out.psv"), "--sign", str(d / "rubin.pem")]
-        assert main([*argv, "--rubin-verify"]) == 0
-    return (d / "out.psv").read_bytes(), d / "keys.json", rubin
-
-
-def verified(data, keys, tmp_path, capsys):
-    (tmp_path / "file.psv").write_bytes(data)
-    rc = sigcli.verify([str(tmp_path / "file.psv"), "--keylist", str(keys)])
-    return rc == 0, capsys.readouterr().out
-
-
-ACCEPTED = "a current rubin key (ed25519, mldsa65-ed25519-sha512, ml-dsa-65)"
-EXPIRES = "2099-01-01"  # test keys expire after the tests
-
-
-def test_signature_catches_tampering(signed, tmp_path, capsys):
-    data, keys, _ = signed
-    ok, out = verified(data, keys, tmp_path, capsys)
-    assert ok and b"! line X-ADES-SIG:1:alg:mldsa65-ed25519-sha512\n! line X-ADES-SIG:1:001:" in data
-    # The planted stamp is gone: the stamp signed, and shown, is the checker's own.
-    assert b"planted" not in data and "stamp: ! line Checked by rubin-sarc-check " in out
-    # One digit of the last row changed.
-    digit = data[-2] - ord("0")
-    assert not verified(data[:-2] + str((digit + 1) % 10).encode() + b"\n", keys, tmp_path, capsys)[0]
-    # The required signature stripped: the file is no longer signed by Rubin.
-    stripped = b"".join(x for x in data.splitlines(keepends=True) if not x.startswith(b"! line X-ADES-SIG:1:"))
-    ok, out = verified(stripped, keys, tmp_path, capsys)
-    assert not ok and f"required 1, {ACCEPTED}: none" in out
-
-
-def test_signed_without_a_stamp(signed, tmp_path, capsys):
-    """A file signed by a Rubin key without the checker's stamp verifies, and says so; a key not on Rubin's list
-    does not."""
-    data, keys, rubin = signed
-    ok, out = verified(ades_sign.sign(EXAMPLE.encode(), [rubin]), keys, tmp_path, capsys)
-    assert ok and "stamp: none" in out
-    ok, out = verified(data, signing.KEYS, tmp_path, capsys)  # Rubin's bundled list: the test key is not on it
-    assert not ok and "unknown key" in out

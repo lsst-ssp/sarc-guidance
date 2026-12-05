@@ -30,6 +30,7 @@
 - The title, the line above it (`eyebrow`) and the byline are in the front matter at the top of `index.md`. An
   optional `status:` line (e.g. `status: "Draft"`) is shown in the byline before the version.
 - Files that are not pages (README, RULES, the package, ...) are listed under `exclude` in `_config.yml`.
+  `keys.json`, Rubin's key list, is not: the site publishes it as is (SIGNING.md).
 - To preview locally: `gem install jekyll kramdown-parser-gfm && jekyll serve`.
 
 ## The checker
@@ -56,33 +57,26 @@
 
 ## Signing (Rubin staff only)
 
-Signatures are X-ADES-SIG v1, from [ades-sign](https://github.com/juriclab/ades-sign), whose SPEC.md states the
-format and how signatures are verified; the checker depends on a tagged release of it (`pyproject.toml`). Changes
-to the format go to ades-sign. [SIGNING.md](SIGNING.md) states what Rubin adds (its keys, policy and the stamp);
-`src/rubin_sarc_check/signing.py` implements it. Change SIGNING.md first.
+The checker does not sign: [SIGNING.md](SIGNING.md) states Rubin's procedure, with
+[ades-sign](https://github.com/juriclab/ades-sign) (format X-ADES-SIG v1; changes to the format go there). The
+checker's part is its stamp, and dropping any stamp or `X-ADES-SIG` line from a file it rewrites (`psv.py`), so
+that the file it writes is a new one whose stamp is the checker's own. Nothing that handles keys belongs in the
+checker: no code it imports may run where a private key or its passphrase is.
 
-- `--sign KEYFILE` (with `--psv-out` and `--rubin-verify`, repeatable) signs each file written, one signature per
-  key: a Rubin signature means the file passed the database check too. It is in `--help`, not the README. The
-  checker drops any signature block and stamp from a file it rewrites. It reads the passphrase of an encrypted key
-  from `ADES_SIGN_PASSPHRASE`, or asks for it at a terminal (and removes the variable from its environment once
-  read, so no worker process inherits it), warns if a key is not encrypted, or is not a current key of the bundled
-  `keys.json` (its signatures would not verify), and checks every signature it makes.
-- `ades-sign keygen OUT.pem --name NAME --role rubin [--alg ALG] [--expires YYYY-MM-DD]` (installed with the
-  checker) makes a key (RFC 10073's composite `mldsa65-ed25519-sha512` by default; `--alg ed25519` for now, see
-  the plan below) that expires on the date given (default: in two years). It writes the private key (mode 0600;
-  encrypted with scrypt, the passphrase from `ADES_SIGN_PASSPHRASE` or asked for) and prints its entry for
-  `src/rubin_sarc_check/keys.json` and its fingerprint. The scrypt setting (N = 2^17) is above the default memory
+- Install ades-sign in an environment of its own (`uv tool install`), never in the checker's.
+- Make a key with `ades-sign keygen rubin-YYYYa.pem --name rubin-YYYYa --role rubin --alg ed25519`: Ed25519 for
+  now, the composite `mldsa65-ed25519-sha512` (keygen's default) once the MPC confirms that a `# comment` block of
+  ~65 lines is fine. It expires in two years unless `--expires` says otherwise; it is encrypted, with the
+  passphrase from `ADES_SIGN_PASSPHRASE` or asked for. The scrypt setting (N = 2^17) is above the default memory
   limit of the `openssl` command, which cannot decrypt such a key; pyca `cryptography` can. Private keys never go
   in the repository.
-- `keys.json` is the key list bundled with the checker; `rubin-sarc-verify` uses it unless given `--keylist`, and
-  refuses a list that is not exactly as ades-sign's SPEC.md, Keys, states. Adding or retiring a key (set `retired`
-  to the date) is a change to it, released with a version tag. Retiring a key, or its expiry, invalidates every
-  file it signed (SPEC.md, What a valid signature means): make a new key well before the current one expires.
-- The default policy (`signing.POLICY`) requires one valid signature by a current `rubin` key with an accepted
-  algorithm. When Ed25519 alone is no longer acceptable (NIST deprecates it after 2030), drop `ed25519` from it
-  and retire the Ed25519-only keys: only then do the composite keys protect against a quantum computer.
-- Plan: start with Ed25519; move to `mldsa65-ed25519-sha512` once the MPC confirms that a `# comment` block of ~65
-  lines is fine.
+- `keys.json` (at the top of the repository) is Rubin's key list, published with the guidance at
+  <https://lsst-ssp.github.io/sarc-guidance/keys.json>. Add the entry keygen prints; retire a key by adding
+  `"retired": "YYYY-MM-DD"`. A change to it is released with a version tag, like the guidance. Retiring a key, or
+  its expiry, invalidates every file it signed (ades-sign's SPEC.md, What a valid signature means): make a new key
+  well before the current one expires. It lists only Rubin's keys, so ades-sign's default policy is Rubin's.
+- When Ed25519 alone is no longer acceptable (NIST deprecates it after 2030), retire the Ed25519 keys: only then
+  do the composite keys protect against a quantum computer.
 
 ## Rubin verification (Rubin staff only)
 

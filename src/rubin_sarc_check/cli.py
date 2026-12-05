@@ -8,10 +8,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-import ades_sign
-from ades_sign.cli import private_keys
-
-from . import database, fileformat, known, psv, signing
+from . import database, fileformat, known, psv
 from .check import Options, check
 from .version import describe
 
@@ -66,14 +63,6 @@ def main(argv=None):
         "--psv-out",
         help="write the rows to submit to the MPC here: passing non-TNO linkages; passing TNOs go to the same name "
         "with .tno before the extension, for the MPC's TNO queue",
-    )
-    # Rubin only, like --psv-out: Rubin signs the files it returns (SIGNING.md).
-    p.add_argument(
-        "--sign",
-        action="append",
-        metavar="KEYFILE",
-        help="with --psv-out and --rubin-verify: sign the files written with this private key (PEM; repeat for more signatures; "
-        "the passphrase of an encrypted key from ADES_SIGN_PASSPHRASE, or asked for)",
     )
     p.add_argument(
         "--jobs",
@@ -153,17 +142,6 @@ def main(argv=None):
     p.add_argument("--rubin-report", help="with --rubin-verify: write every row that fails it here (CSV)")
     p.add_argument("--version", action="version", version=describe())
     a = p.parse_args(argv)
-    if a.sign and not (a.psv_out and a.rubin_verify):
-        p.error("--sign needs --psv-out and --rubin-verify")  # Rubin signs only what passed its own checks
-    try:  # before the work, so a bad key fails fast
-        keys = private_keys(a.sign or [])
-    except (OSError, ValueError) as e:  # no such file, no passphrase, or a wrong one
-        p.error(f"--sign: {e}")
-    rubin = ades_sign.load_keylist(signing.KEYS)
-    for key in keys:
-        if key.fingerprint not in rubin or not ades_sign.current(rubin[key.fingerprint]):
-            print(f"WARNING: --sign: key {key.fingerprint} is not a current key of keys.json: its signatures will "
-                  "not verify", file=sys.stderr)  # fmt: skip
 
     from layup.utilities.cache_location import default_cache_dir
 
@@ -248,8 +226,7 @@ def main(argv=None):
                 continue
             rows = [i for r in chosen for i in r.rows]
             comments = [f"Checked by {stamp}", f"this file: {what}"]
-            text = psv.text(data, rows, opt.error_floor, opt.mag_floor, comments).encode()
-            path.write_bytes(ades_sign.sign(text, keys) if keys else text)
+            path.write_bytes(psv.text(data, rows, opt.error_floor, opt.mag_floor, comments).encode())
             print(f"{path}: {len(chosen)} {what}, {len(rows)} rows")
     return 0 if len(passed) == len(results) else 1
 
