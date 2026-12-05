@@ -8,8 +8,12 @@ byte for byte the one that was signed. `src/rubin_sarc_check/signing.py` impleme
 
 A line is everything up to and including a line feed (`\n`); a carriage return (`\r`) is an ordinary byte of its
 line. The signed message is the file's exact bytes, with every line that starts `! line RUBIN-SIG:` removed. Nothing
-else is changed: there is no normalisation of line endings or white space. Every signature in a file signs this
-same message. The file must end with a line feed.
+else is changed: there is no normalisation of line endings or white space. The file must end with a line feed.
+
+Every signature in a file signs the same 64 bytes: the **digest**, SHA-512 of the signed message. Each algorithm
+signs the digest as its message (plain Ed25519 and pure ML-DSA over those 64 bytes; not Ed25519ph or HashML-DSA).
+Signing a digest of fixed size lets a signer that takes only short messages, such as ssh-agent or a hardware key
+store, sign files of any size.
 
 Anything a signer wants signed (who signed, when, with what settings) goes in an ordinary comment line before
 signing: the stamp.
@@ -79,7 +83,7 @@ never keys of their own, and each fingerprint names one entry.
 
 1. If the file is malformed, it is **invalid**.
 2. Each signature is checked on its own. It is valid if its fingerprint is in the key list, its groups are exactly
-   the algorithms of that key, and each verifies over the signed message with the list's public key. The
+   the algorithms of that key, and each verifies over the digest with the list's public key. The
    algorithm is always taken from the list, never from the file.
 3. A policy names the signatures required. The default requires one: a valid signature by a current `rubin` key
    (not retired) with an accepted algorithm, `ed25519`, `ed25519+ml-dsa-65` or `ml-dsa-65`.
@@ -96,9 +100,9 @@ adding, removing or renumbering any other signature does not change the result.
 For signature 1, an Ed25519 key whose public key is in `ed.pem` (from `keys.json`):
 
 ```sh
-LC_ALL=C grep -v '^! line RUBIN-SIG:' file.psv > msg
+LC_ALL=C grep -v '^! line RUBIN-SIG:' file.psv | openssl dgst -sha512 -binary > digest
 LC_ALL=C grep '^! line RUBIN-SIG:1:ed25519:' file.psv | cut -d: -f5 | base64 -d > sig
-openssl pkeyutl -verify -pubin -inkey ed.pem -rawin -in msg -sigfile sig
+openssl pkeyutl -verify -pubin -inkey ed.pem -rawin -in digest -sigfile sig
 ```
 
 The colon after `1` keeps signature 1 from matching signature 10; `LC_ALL=C` keeps grep from treating a file with
@@ -108,7 +112,7 @@ all of it.
 
 ## What a valid signature means
 
-That the signed message is the one a current key of the list signed: for a Rubin key, that the file passed
+That the signed message is the one a current key of the list signed (through its digest): for a Rubin key, that the file passed
 `rubin-sarc-check` with `--rubin-verify` (the checker signs nothing else) with the settings and at the time its
 stamp states. And no more:
 
@@ -121,8 +125,8 @@ stamp states. And no more:
 - **Post-quantum protection** needs a post-quantum key (`ed25519+ml-dsa-65` or `ml-dsa-65`), and starts only once
   no current key of the required role is Ed25519 alone and the policy no longer accepts `ed25519`.
 - **The bytes are not unique.** Renumbering, adding or removing signatures, and re-signing (ML-DSA signatures are
-  randomised) change the file's bytes, not its validity. To name a signed file, use the SHA-256 of its signed
-  message, which `rubin-sarc-verify` prints, not that of the file.
+  randomised) change the file's bytes, not its validity. To name a signed file, use its digest, which
+  `rubin-sarc-verify` prints, not a hash of the file.
 
 ## Consequences
 

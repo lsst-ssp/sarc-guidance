@@ -36,7 +36,7 @@ def sign(data, keys):
     """data (a PSV file's bytes) with a signature added by each of keys (each a list of private keys, two for a
     composite) at the end of its "# comment" block."""
     lines, block, sigs = parse(data)
-    msg = message(data)
+    msg = digest(data)
     new = [] if block else [PREFIX + b"v1\n"]
     n = max(sigs, default=0)
     for key in keys:
@@ -91,14 +91,14 @@ def verify(data, keys, policy=POLICY, today=None):
     except Malformed as e:
         return False, [f"malformed: {e}"]
     today = today or datetime.date.today()
-    msg = message(data)
+    msg = digest(data)
     status = {n: check(msg, groups, keys.get(fp), today) for n, (fp, groups) in sigs.items()}
     good = [(n, fp) for n, (fp, _) in sorted(sigs.items()) if status[n] == "valid"]
     options = [[(n, fp) for n, fp in good if keys[fp]["role"] == r["role"] and algs(keys[fp]) in r["algs"]]
                for r in policy["require"]]  # fmt: skip
     met = match(options)
     report = [f"stamp: {x.decode(errors='replace').rstrip()}" for x in stamp(lines, block)]
-    report.append(f"signed message: sha256 {hashlib.sha256(msg).hexdigest()}")
+    report.append(f"digest: sha512 {msg.hex()}")
     for i, (r, o) in enumerate(zip(policy["require"], options, strict=True)):
         want = f"required {i + 1}, a current {r['role']} key ({', '.join(r['algs'])}):"
         if met:
@@ -177,6 +177,11 @@ def split(data):
 def message(data):
     """The signed message: data without its RUBIN-SIG lines."""
     return b"".join(x for x in split(data) if not x.startswith(PREFIX))
+
+
+def digest(data):
+    """What every algorithm signs: the SHA-512 of the signed message."""
+    return hashlib.sha512(message(data)).digest()
 
 
 def parse(data):
