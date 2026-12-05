@@ -61,16 +61,21 @@
 
 - `--sign KEYFILE` (with `--psv-out` and `--rubin-verify`, repeatable) signs each file written, one signature per
   key: a Rubin signature means the file passed the database check too. It is in `--help`, not the README. The
-  checker drops any signature block and stamp from a file it rewrites.
-- `rubin-sarc-key NAME ALG OUT.pem` makes a key (`ed25519`, `ml-dsa-65` or RFC 10073's composite
-  `mldsa65-ed25519-sha512`), writes the private key (mode 0600; encrypted if `RUBIN_SIG_PASSPHRASE` is set, which
-  is also where `--sign` reads the passphrase from; it warns if not) and prints its entry for
-  `src/rubin_sarc_check/keys.json` and its fingerprint. Both commands remove the passphrase from their environment
+  checker drops any signature block and stamp from a file it rewrites. It warns if a key is not encrypted, or is
+  not a current key of the bundled `keys.json` (its signatures would not verify), and checks every signature it
+  makes.
+- `rubin-sarc-key NAME ALG OUT.pem [--expires YYYY-MM-DD]` makes a key (`ed25519`, `ml-dsa-65` or RFC 10073's
+  composite `mldsa65-ed25519-sha512`) that expires on the date given (default: in two years), writes the private
+  key (mode 0600; encrypted with scrypt if `RUBIN_SIG_PASSPHRASE` is set, which is also where `--sign` reads the
+  passphrase from; it warns if not) and prints its entry for `src/rubin_sarc_check/keys.json` and its fingerprint.
+  The scrypt setting (N = 2^17) is above the default memory limit of the `openssl` command, which cannot decrypt
+  such a key; pyca `cryptography` can. Both commands remove the passphrase from their environment
   once read, so no worker process inherits it. Private keys never go in the repository.
 - `keys.json` is the key list bundled with the checker; `rubin-sarc-verify` uses it unless given `--keys`, and
   refuses a list whose entries' algorithms are not their keys' or that lists a public key twice (also as a part of
-  a composite key). Adding or retiring a key (set `retired` to the date) is a change to it, released with a version
-  tag. Retiring a key invalidates every file it signed (SIGNING.md, What a valid signature means).
+  a composite key), or that is not exactly as SIGNING.md, Keys, states. Adding or retiring a key (set `retired` to
+  the date) is a change to it, released with a version tag. Retiring a key, or its expiry, invalidates every file
+  it signed (SIGNING.md, What a valid signature means): make a new key well before the current one expires.
 - The default policy (`signing.POLICY`) requires one valid signature by a current `rubin` key with an accepted
   algorithm. When Ed25519 alone is no longer acceptable (NIST deprecates it after 2030), drop `ed25519` from it
   and retire the Ed25519-only keys: only then do the composite keys protect against a quantum computer.

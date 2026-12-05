@@ -3,12 +3,14 @@ layup's data; format problems stop the run before that."""
 
 import base64
 import csv
+import hashlib
 import json
 import math
 from pathlib import Path
 
 import numpy as np
 import pytest
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric import ed25519
 
 from rubin_sarc_check import catalogue, cli, database, known, psv, sigcli, signing
@@ -265,11 +267,15 @@ def signed(tmp_path_factory):
     """The guidance example's non-TNO file as the checker writes it, signed by a composite Rubin key; the path of a
     key list holding that key; and its private keys. The input carries a stamp of its own, planted by the submitter."""
     d = tmp_path_factory.mktemp("signed")
-    rubin = signing.new_key(signing.COMPOSITE, d / "rubin.pem", None)
-    (d / "keys.json").write_text(json.dumps({"keys": [signing.key_entry("rubin-test", "rubin", rubin)]}))
-    planted = "! line Checked by a planted stamp --rubin-verify\n! line this file: anything\n"
+    rubin = signing.new_key(signing.COMPOSITE, d / "rubin.pem", "a passphrase")  # encrypted, as SIGNING.md states
+    (d / "keys.json").write_text(json.dumps({"keys": [signing.key_entry("rubin-test", "rubin", rubin, EXPIRES)]}))
+    planted = (  # the submitter's own stamp, and look-alikes in other case and spacing
+        "! line Checked by a planted stamp --rubin-verify\n! line this file: anything\n"
+        "!  line checked by a planted look-alike\n! line\tChecked by another planted one\n"
+    )
     (d / "in.psv").write_text(EXAMPLE.replace("! line Rubin DP2 Sources\n", f"! line Rubin DP2 Sources\n{planted}"))
     with pytest.MonkeyPatch.context() as mp:
+        mp.setenv(signing.PASSPHRASE, "a passphrase")
         mp.setattr(database, "connect", lambda: None)
         mp.setattr(database, "lookup", recorded)
         argv = [str(d / "in.psv"), "--psv-out", str(d / "out.psv"), "--sign", str(d / "rubin.pem")]
@@ -294,6 +300,7 @@ def after_block(data, lines):
 
 
 ACCEPTED = "a current rubin key (ed25519, mldsa65-ed25519-sha512, ml-dsa-65)"
+EXPIRES = "2099-01-01"  # test keys expire after the tests
 
 
 def test_signature_catches_tampering(signed, tmp_path, capsys):
@@ -321,12 +328,46 @@ def test_signature_catches_tampering(signed, tmp_path, capsys):
     assert not ok and f"required 1, {ACCEPTED}: none" in out
 
 
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (lambda d: d + b"|\0\n", "the file has a NUL byte"),  # the shell recipe would stop reading at it
+        (lambda d: d.replace(b"RUBIN-SIG:1:", b"RUBIN-SIG:10000:"), "not a RUBIN-SIG line"),  # at most four digits
+        (lambda d: noncanonical(d), "not canonical base64"),
+        (lambda d: rechunked(d, 60), "its lines are not of 76 base64 characters"),
+        (lambda d: after_block(d, [b"! line RUBIN-SIG:\x1b[2K\x1b[1AVALID\n"]), "not a RUBIN-SIG line: ! line RUBIN-SIG:\\x1b[2K"),
+    ],
+)  # fmt: skip
+def test_malformed_signature_blocks(signed, tmp_path, capsys, change, message):
+    data, keys, _ = signed
+    ok, out = verified(change(data), keys, tmp_path, capsys)
+    assert not ok and "malformed: " in out and message in out and "\x1b" not in out  # controls shown escaped
+
+
+def noncanonical(data):
+    """data with an unused bit of signature 1's base64 set: the same signature bytes, other text."""
+    alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+    at = data.index(b"==\n", data.index(b"! line RUBIN-SIG:1:060:")) - 1  # the composite's 3,373 bytes end in "x=="
+    flipped = alphabet[alphabet.index(data[at]) ^ 1]
+    return data[:at] + bytes([flipped]) + data[at + 1 :]
+
+
+def rechunked(data, width):
+    """data with signature 1's base64 in lines of width characters."""
+    lines = [x for x in data.splitlines(keepends=True) if x.startswith(b"! line RUBIN-SIG:1:0")]
+    text = b"".join(x.split(b":")[3].rstrip() for x in lines)
+    chunks = [text[i : i + width] for i in range(0, len(text), width)]
+    new = [b"! line RUBIN-SIG:1:%03d:%s\n" % (i, c) for i, c in enumerate(chunks, 1)]
+    at = data.index(lines[0])
+    return data[:at] + b"".join(new) + data[at + sum(map(len, lines)) :]
+
+
 def test_composite_parts_are_not_signatures(signed, tmp_path, capsys):
     """The Ed25519 part of the composite signature, as a signature by the composite's Ed25519 key listed on its own
     (which a key list may not do), does not verify: it signs RFC 10073's message, not the digest."""
     data, _, rubin = signed
     edkey = next(k for k in rubin if isinstance(k, ed25519.Ed25519PrivateKey))
-    (tmp_path / "half.json").write_text(json.dumps({"keys": [signing.key_entry("half", "rubin", [edkey])]}))
+    (tmp_path / "half.json").write_text(json.dumps({"keys": [signing.key_entry("half", "rubin", [edkey], EXPIRES)]}))
     chunks = [x.split(b":")[3] for x in data.splitlines() if x.startswith(b"! line RUBIN-SIG:1:0")]
     part = base64.b64decode(b"".join(chunks))[-64:]
     fp = signing.fingerprint(signing.spki([edkey.public_key()]))
@@ -358,7 +399,7 @@ def test_other_signatures_change_nothing(signed, tmp_path, capsys):
 def test_two_required_signatures_need_two_keys(signed, tmp_path):
     data, keys, _ = signed
     second = ed25519.Ed25519PrivateKey.generate()
-    entries = json.loads(keys.read_text())["keys"] + [signing.key_entry("rubin-second", "rubin", [second])]
+    entries = json.loads(keys.read_text())["keys"] + [signing.key_entry("rubin-second", "rubin", [second], EXPIRES)]
     (tmp_path / "keys.json").write_text(json.dumps({"keys": entries}))
     rubin = {"role": "rubin", "algs": ["ed25519", signing.COMPOSITE]}
     (tmp_path / "policy.json").write_text(json.dumps({"require": [rubin, rubin]}))
@@ -385,6 +426,39 @@ def test_key_list_must_match_its_keys(signed, tmp_path):
     assert e.value.code == 2
     # The Ed25519 part of the composite listed as a key of its own.
     edkey = next(k for k in rubin if isinstance(k, ed25519.Ed25519PrivateKey))
-    (tmp_path / "keys.json").write_text(json.dumps({"keys": [entry, signing.key_entry("half", "rubin", [edkey])]}))
+    half = signing.key_entry("half", "rubin", [edkey], EXPIRES)
+    (tmp_path / "keys.json").write_text(json.dumps({"keys": [entry, half]}))
     with pytest.raises(ValueError, match="half: a public key that appears twice"):
         signing.keyring(tmp_path / "keys.json")
+    # A retirement date that is not a date is refused when the list is read, not when a signature is checked.
+    (tmp_path / "keys.json").write_text(json.dumps({"keys": [{**entry, "retired": "soon"}]}))
+    with pytest.raises(ValueError, match="retired is not a date"):
+        signing.keyring(tmp_path / "keys.json")
+
+
+def test_expired_keys_empty_policies_and_missing_stamps(signed, tmp_path, capsys):
+    data, keys, rubin = signed
+    entry = json.loads(keys.read_text())["keys"][0]
+    # A key past its expiry date: its signature is no longer enough, whatever the list's age.
+    (tmp_path / "old.json").write_text(json.dumps({"keys": [{**entry, "expires": "2026-01-01"}]}))
+    ok, out = verified(data, tmp_path / "old.json", tmp_path, capsys)
+    assert not ok and "valid, but its key expired on 2026-01-01" in out
+    # A policy that requires nothing is refused (it would make any file valid).
+    (tmp_path / "policy.json").write_text(json.dumps({"require": []}))
+    with pytest.raises(SystemExit) as e:
+        sigcli.verify([str(tmp_path / "policy.json"), "--policy", str(tmp_path / "policy.json")])
+    assert e.value.code == 2
+    # A file signed without the checker's stamp verifies, and says so.
+    ok, out = verified(signing.sign(EXAMPLE.encode(), [rubin]), keys, tmp_path, capsys)
+    assert ok and "stamp: none" in out
+
+
+def test_composite_matches_rfc_10073():
+    """The composite verifies RFC 10073's own test vector (Appendix E; empty application context)."""
+    v = json.loads((DATA / "rfc10073-mldsa65-ed25519.json").read_text())
+    m, pk, sig = (base64.b64decode(v[k]) for k in ("m", "pk", "s"))
+    keys = signing.from_spki(signing.composite_spki(pk))
+    d = hashlib.sha512(m).digest()
+    signing.verify_signature(keys, d, sig, ctx=b"")
+    with pytest.raises(InvalidSignature):  # with RUBIN-SIG's context, it is not a RUBIN-SIG signature
+        signing.verify_signature(keys, d, sig)

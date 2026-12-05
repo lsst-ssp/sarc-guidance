@@ -1,16 +1,20 @@
 """ADES PSV in and out. Rows are written back as read, except for the error floor (text)."""
 
+import re
 import textwrap
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import numpy as np
 
+from .signing import opens_comment
+
 NUMERIC = ("ra", "dec", "rmsRA", "rmsDec")  # parsed as floats; a blank is NaN
 LINE_MAX = 100  # ADES: the longest value of a header "! line"
 MJD0 = datetime(1858, 11, 17, tzinfo=UTC)
-SIGNATURE = "! line RUBIN-SIG:"  # the lines of a signature block (SIGNING.md)
-STAMP, STAMP_END = "! line Checked by ", "! line this file: "  # the first and last lines of the checker's stamp
+# Lines of the checker's own (SIGNING.md), as they look once their white space is collapsed and their case lowered:
+# a signature block's, and the first and last of its stamp.
+SIGNATURE, STAMP, STAMP_END = "! line rubin-sig:", "! line checked by", "! line this file:"
 
 
 @dataclass
@@ -22,7 +26,7 @@ class Psv:
 
 def read(path):
     with open(path) as f:
-        lines = f.read().splitlines(keepends=True)
+        lines = re.findall(r"[^\n]*\n|[^\n]+\Z", f.read())  # as signing.split: on line feeds only
     k = next(i for i, line in enumerate(lines) if line[0] not in "#!")
     second = next((i for i in range(k + 1, len(lines)) if lines[i][:1] in ("#", "!")), None)
     if second is not None:
@@ -42,28 +46,33 @@ def text(psv, rows, error_floor, mag_floor, comments):
     data rows (indices) in file order, with error_floor (arcsec) added in quadrature to rmsRA and rmsDec, rmsCorr
     rescaled to keep the covariance, and mag_floor (mag) added in quadrature to rmsMag. Blank values stay blank."""
     names = list(psv.data.dtype.names)
-    head = without_stamps([x for x in psv.head if not x.startswith(SIGNATURE)])  # a new file: old ones are void
+    head = without_stamps([x for x in psv.head if not plain(x).startswith(SIGNATURE)])  # a new file: old ones void
     rows = (psv.lines[i].rstrip("\n") + "\n" for i in sorted(rows))  # the last row ends with a newline too
     return "".join(with_comments(head, comments)) + "".join(with_floor(r, names, error_floor, mag_floor) for r in rows)
 
 
 def without_stamps(head):
-    """head without the checker's stamps (SIGNING.md): each a "Checked by" line and the "! line"s after it, up to
-    its "this file:" line or the end of its block."""
+    """head without the checker's stamps (SIGNING.md), and anything like one, whatever its case and spacing: each a
+    "Checked by" line and the "! line"s after it, up to its "this file:" line or the end of its block."""
     out, inside = [], False
     for x in head:
-        inside = x.startswith(STAMP) or (inside and x.startswith("! line "))
-        if not inside and not x.startswith(STAMP_END):
+        inside = plain(x).startswith(STAMP) or (inside and plain(x).startswith("! line"))
+        if not inside and not plain(x).startswith(STAMP_END):
             out.append(x)
-        inside = inside and not x.startswith(STAMP_END)
+        inside = inside and not plain(x).startswith(STAMP_END)
     return out
+
+
+def plain(line):
+    """line with its white space collapsed and its case lowered."""
+    return " ".join(line.split()).lower()
 
 
 def with_comments(head, comments):
     """head with comments ending its "# comment" block (or in a new block before the column line), each starting
     a "! line" entry of its own and wrapped into entries of at most LINE_MAX characters."""
     line = [f"! line {x}\n" for c in comments for x in textwrap.wrap(c, LINE_MAX, break_on_hyphens=False)]
-    start = next((i for i, x in enumerate(head) if x.split() == ["#", "comment"]), None)
+    start = next((i for i, x in enumerate(head) if opens_comment(x.encode())), None)  # as the signature block's
     if start is None:
         return head[:-1] + ["# comment\n", *line, head[-1]]
     end = start + 1

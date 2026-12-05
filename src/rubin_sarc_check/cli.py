@@ -157,6 +157,14 @@ def main(argv=None):
         keys = [signing.load_private(k, password) for k in a.sign or []]
     except (TypeError, ValueError) as e:  # no passphrase, or a wrong one
         p.error(f"--sign: {e}")
+    for k in a.sign or []:
+        if signing.unencrypted(k):
+            print(f"WARNING: --sign {k}: the private key is not encrypted", file=sys.stderr)
+    for fp in signing.unlisted(keys):
+        print(
+            f"WARNING: --sign: key {fp} is not a current key of keys.json: its signatures will not verify",
+            file=sys.stderr,
+        )
 
     from layup.utilities.cache_location import default_cache_dir
 

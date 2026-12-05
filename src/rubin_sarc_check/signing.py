@@ -10,28 +10,37 @@ import textwrap
 from pathlib import Path
 
 from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives import padding, serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519, mldsa
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
 
 PREFIX = b"! line RUBIN-SIG:"
 STAMP = b"! line Checked by "  # the first line of the checker's stamp
 CHUNK = 76  # base64 characters per line (as in MIME)
+CONTEXT = b"RUBIN-SIG:v1"  # binds every signature to RUBIN-SIG
 COMPOSITE = "mldsa65-ed25519-sha512"  # RFC 10073's MLDSA65-Ed25519-SHA512
 ALGS = {  # name: the private key classes of its parts, in the order RFC 10073 puts them
     "ed25519": (ed25519.Ed25519PrivateKey,),
     "ml-dsa-65": (mldsa.MLDSA65PrivateKey,),
     COMPOSITE: (mldsa.MLDSA65PrivateKey, ed25519.Ed25519PrivateKey),
 }
-# RFC 10073: what the composite's parts sign is DOMAIN || LABEL || 0x00 (an empty context) || digest; ML-DSA-65
-# signs it with LABEL as its context. The composite public key's SubjectPublicKeyInfo has the algorithm OID.
+# RFC 10073: what the composite's parts sign is DOMAIN || LABEL || len(ctx) || ctx || digest; ML-DSA-65 signs it
+# with LABEL as its context. The composite public key's SubjectPublicKeyInfo has the algorithm OID.
 DOMAIN = b"CompositeAlgorithmSignatures2025"
 LABEL = b"COMPSIG-MLDSA65-Ed25519-SHA512"
 OID = bytes.fromhex("2b06010505070630")  # 1.3.6.1.5.5.7.6.48
 MLDSA65_PUBLIC, MLDSA65_SIGNATURE = 1952, 3309  # bytes
+# Encrypted private keys: PKCS#8 with PBES2, scrypt (N = 2^17, r = 8, p = 1; OWASP's minimum) and AES-256-CBC.
+PBES2 = bytes.fromhex("2a864886f70d01050d")  # 1.2.840.113549.1.5.13
+SCRYPT = bytes.fromhex("2b06010401da47040b")  # 1.3.6.1.4.1.11591.4.11
+AES256_CBC = bytes.fromhex("60864801650304012a")  # 2.16.840.1.101.3.4.1.42
+SCRYPT_N = 2**17
 KEYS = Path(__file__).with_name("keys.json")  # the key list bundled with the checker
 POLICY = {"require": [{"role": "rubin", "algs": ["ed25519", COMPOSITE, "ml-dsa-65"]}]}
 PASSPHRASE = "RUBIN_SIG_PASSPHRASE"  # environment variable: the passphrase of encrypted private keys
-LINE = re.compile(rb"([1-9][0-9]*):(?:key:([0-9a-f]{64})|alg:([a-z0-9-]{1,40})|([0-9]{3}):([A-Za-z0-9+/=]{1,76}))")
+LINE = re.compile(rb"([1-9][0-9]{0,3}):(?:key:([0-9a-f]{64})|alg:([a-z0-9-]{1,40})|([0-9]{3}):([A-Za-z0-9+/=]{1,76}))")
+ENTRY = {"name", "role", "alg", "public", "expires", "retired"}  # the fields of a key list's entry
 
 
 class Malformed(ValueError):
@@ -43,7 +52,7 @@ class Malformed(ValueError):
 
 def sign(data, keys):
     """data (a PSV file's bytes) with a signature added by each of keys (each a list of private keys, two for a
-    composite) at the end of its "# comment" block."""
+    composite) at the end of its "# comment" block. Each signature is checked once made."""
     lines, block, sigs = parse(data)
     d = digest(data)
     new = [] if block else [PREFIX + b"v1\n"]
@@ -51,17 +60,22 @@ def sign(data, keys):
     for key in keys:
         n += 1
         key = ordered(key)
-        new += signature_lines(n, fingerprint(spki([k.public_key() for k in key])), algorithm(key), signature(key, d))
+        public = [k.public_key() for k in key]
+        sig = signature(key, d)
+        verify_signature(public, d, sig)  # a fault in signing fails here, not at the verifier
+        new += signature_lines(n, fingerprint(spki(public)), algorithm(key), sig)
     at = block.stop if block else comment_end(lines)
     return b"".join(lines[:at] + new + lines[at:])
 
 
-def signature(keys, d):
-    """The signature of a digest by a key (its private keys, in order)."""
-    if len(keys) == 1:
-        return keys[0].sign(d)
-    m = composite_message(d)
-    return keys[0].sign(m, LABEL) + keys[1].sign(m)
+def signature(keys, d, ctx=CONTEXT):
+    """The signature of a digest by a key (its private keys, in order), with a context (SIGNING.md, Algorithms)."""
+    if len(keys) == 2:
+        m = composite_message(d, ctx)
+        return keys[0].sign(m, LABEL) + keys[1].sign(m)
+    if kind(keys[0]) == "ed25519":
+        return keys[0].sign(ctx + b"\0" + d)
+    return keys[0].sign(d, ctx)
 
 
 def signature_lines(n, fp, alg, sig):
@@ -82,42 +96,71 @@ def load_private(path, password):
     return [serialization.load_pem_private_key(b, password and password.encode()) for b in pem_blocks(path)]
 
 
+def unencrypted(path):
+    """Whether a private key file holds a key that is not encrypted."""
+    return any(b.startswith(b"-----BEGIN PRIVATE KEY-----") for b in pem_blocks(path))
+
+
 def new_key(alg, path, password):
     """Write a new private key of algorithm alg to path, readable by its owner only, encrypted with password (if not
     None); return its private keys."""
     keys = [c.generate() for c in ALGS[alg]]
-    crypt = serialization.BestAvailableEncryption(password.encode()) if password else serialization.NoEncryption()
-    pem = b"".join(k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, crypt) for k in keys)
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
-        f.write(pem)
+        f.write(b"".join(private_pem(k, password) for k in keys))
     return keys
 
 
-def key_entry(name, role, keys):
-    """The key list's entry for a key (its private keys)."""
-    der = spki([k.public_key() for k in ordered(keys)])
-    lines = textwrap.wrap(base64.b64encode(der).decode(), 64)
-    pem = "\n".join(["-----BEGIN PUBLIC KEY-----", *lines, "-----END PUBLIC KEY-----", ""])
-    return {"name": name, "role": role, "alg": algorithm(keys), "public": pem, "retired": None}
+def private_pem(key, password):
+    """A private key as PKCS#8 PEM, encrypted with password (if not None) as SIGNING.md, Keys, states."""
+    plain = key.private_bytes(
+        serialization.Encoding.DER, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+    )
+    if password is None:
+        return pem("PRIVATE KEY", plain)
+    salt, iv = os.urandom(16), os.urandom(16)
+    k = Scrypt(salt=salt, length=32, n=SCRYPT_N, r=8, p=1).derive(password.encode())
+    padder = padding.PKCS7(128).padder()
+    enc = Cipher(algorithms.AES(k), modes.CBC(iv)).encryptor()
+    data = enc.update(padder.update(plain) + padder.finalize()) + enc.finalize()
+    params = der(0x04, salt) + b"".join(der(0x02, n.to_bytes(n.bit_length() // 8 + 1)) for n in (SCRYPT_N, 8, 1, 32))
+    kdf = der(0x30, der(0x06, SCRYPT) + der(0x30, params))
+    scheme = der(0x30, der(0x06, AES256_CBC) + der(0x04, iv))
+    alg = der(0x30, der(0x06, PBES2) + der(0x30, kdf + scheme))
+    return pem("ENCRYPTED PRIVATE KEY", der(0x30, alg + der(0x04, data)))
+
+
+def key_entry(name, role, keys, expires):
+    """The key list's entry for a key (its private keys) that expires on a date (ISO 8601)."""
+    public = pem("PUBLIC KEY", spki([k.public_key() for k in ordered(keys)])).decode()
+    return {"name": name, "role": role, "alg": algorithm(keys), "public": public, "expires": expires, "retired": None}
+
+
+def unlisted(keys, today=None):
+    """The fingerprints of keys (each a list of private keys) that are not current keys of the bundled key list."""
+    listed, today = keyring(), today or utc_today()
+    fps = (fingerprint(spki([k.public_key() for k in ordered(key)])) for key in keys)
+    return [fp for fp in fps if fp not in listed or not current(listed[fp], today)]
 
 
 # Verification
 
 
 def verify(data, keys, policy=POLICY, today=None):
-    """(valid, report lines) of a PSV file's bytes, against a key list (from keyring) and a policy."""
+    """(valid, report lines) of a PSV file's bytes, against a key list (from keyring) and a policy (from
+    load_policy)."""
     try:
         lines, block, sigs = parse(data)
     except Malformed as e:
-        return False, [f"malformed: {e}"]
-    today = today or datetime.date.today()
+        return False, [f"malformed: {printable(str(e))}"]
+    today = today or utc_today()
     d = digest(data)
     status = {n: check(d, alg, sig, keys.get(fp), today) for n, (fp, alg, sig) in sigs.items()}
     good = [(n, sigs[n][0]) for n in sorted(sigs) if status[n] == "valid"]
     options = [[(n, fp) for n, fp in good if keys[fp]["role"] == r["role"] and keys[fp]["alg"] in r["algs"]]
                for r in policy["require"]]  # fmt: skip
     met = match(options)
-    report = [f"stamp: {x.decode(errors='replace').rstrip()}" for x in stamp(lines, block)]
+    report = [f"stamp: {printable(x.decode(errors='backslashreplace').rstrip())}" for x in stamp(lines, block)]
+    report = report or ["stamp: none (no 'Checked by' line just before the signature block)"]
     report.append(f"digest: sha512 {d.hex()}")
     for i, (r, o) in enumerate(zip(policy["require"], options, strict=True)):
         want = f"required {i + 1}, a current {r['role']} key ({', '.join(r['algs'])}):"
@@ -145,30 +188,40 @@ def match(options, taken=()):
     return None
 
 
-def check(d, alg, text, entry, today):
-    """A signature's status (alg: its alg line; text: its base64): valid, or why not."""
+def check(d, alg, sig, entry, today):
+    """A signature's status (alg: its alg line; sig: its bytes): valid, or why not."""
     if entry is None:
         return "unknown key"
     if alg != entry["alg"]:
         return f"its alg line ({alg}) is not its key's algorithm ({entry['alg']})"
     try:
-        verify_signature(entry["keys"], d, base64.b64decode(text, validate=True))
+        verify_signature(entry["keys"], d, sig)
     except (InvalidSignature, ValueError):
         return f"{entry['alg']} does not verify"
-    if entry["retired"] is not None and datetime.date.fromisoformat(entry["retired"]) <= today:
+    if entry["retired"] is not None and entry["retired"] <= today:
         return f"valid, but its key was retired on {entry['retired']}"
+    if entry["expires"] <= today:
+        return f"valid, but its key expired on {entry['expires']}"
     return "valid"
 
 
-def verify_signature(keys, d, sig):
-    """Raise InvalidSignature unless sig is a key's (its public keys, in order) signature of a digest."""
-    if len(keys) == 1:
-        return keys[0].verify(sig, d)
-    if len(sig) != MLDSA65_SIGNATURE + 64:
-        raise InvalidSignature
-    m = composite_message(d)
-    keys[0].verify(sig[:MLDSA65_SIGNATURE], m, LABEL)
-    keys[1].verify(sig[MLDSA65_SIGNATURE:], m)
+def current(entry, today):
+    """Whether a key (its key list entry) is current on a date (ISO 8601)."""
+    return today < entry["expires"] and (entry["retired"] is None or today < entry["retired"])
+
+
+def verify_signature(keys, d, sig, ctx=CONTEXT):
+    """Raise InvalidSignature unless sig is a key's (its public keys, in order) signature of a digest, with a
+    context."""
+    if len(keys) == 2:
+        if len(sig) != MLDSA65_SIGNATURE + 64:
+            raise InvalidSignature
+        m = composite_message(d, ctx)
+        keys[0].verify(sig[:MLDSA65_SIGNATURE], m, LABEL)
+        return keys[1].verify(sig[MLDSA65_SIGNATURE:], m)
+    if kind(keys[0]) == "ed25519":
+        return keys[0].verify(sig, ctx + b"\0" + d)
+    return keys[0].verify(sig, d, ctx)
 
 
 def describe(entry):
@@ -180,16 +233,53 @@ def keyring(path=KEYS):
     "keys"}."""
     keys, seen = {}, set()
     for e in json.loads(Path(path).read_text())["keys"]:
-        der = base64.b64decode("".join(x for x in e["public"].splitlines() if not x.startswith("-----")))
-        public = from_spki(der)
+        name = e.get("name", "an entry")
+        if set(e) != ENTRY or not all(isinstance(e[f], str) for f in ("name", "role", "alg", "public")):
+            raise ValueError(f"key list: {name}: its fields are not {', '.join(sorted(ENTRY))}")
+        for f in ("expires", "retired"):
+            if not (e[f] is None and f == "retired") and not iso_date(e[f]):
+                raise ValueError(f"key list: {name}: {f} is not a date (YYYY-MM-DD)")
+        public = from_spki(base64.b64decode("".join(x for x in e["public"].splitlines() if not x.startswith("-----"))))
         if algorithm(public) != e["alg"]:
-            raise ValueError(f"key list: {e['name']}: its algorithm is not that of its public key")
+            raise ValueError(f"key list: {name}: its algorithm is not that of its public key")
         for k in public:
             if k.public_bytes_raw() in seen:
-                raise ValueError(f"key list: {e['name']}: a public key that appears twice")
+                raise ValueError(f"key list: {name}: a public key that appears twice")
             seen.add(k.public_bytes_raw())
         keys[fingerprint(spki(public))] = {**e, "keys": public}
     return keys
+
+
+def load_policy(path):
+    """A policy (SIGNING.md, Verification) from a JSON file, checked."""
+    policy = json.loads(Path(path).read_text())
+    require = policy.get("require") if isinstance(policy, dict) else None
+    ok = isinstance(require, list) and require and all(
+        isinstance(r, dict) and set(r) == {"role", "algs"} and isinstance(r["role"], str)
+        and isinstance(r["algs"], list) and r["algs"] and all(a in ALGS for a in r["algs"])
+        for r in require
+    )  # fmt: skip
+    if not ok:
+        raise ValueError(f"policy: not at least one requirement, each a role and algorithms of {', '.join(ALGS)}")
+    return policy
+
+
+def iso_date(value):
+    """Whether value is a date, YYYY-MM-DD."""
+    try:
+        return bool(isinstance(value, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", value) and
+                    datetime.date.fromisoformat(value))  # fmt: skip
+    except ValueError:
+        return False
+
+
+def utc_today():
+    return datetime.datetime.now(datetime.UTC).date().isoformat()
+
+
+def printable(text):
+    """text with its control characters escaped, so that printing it cannot control a terminal."""
+    return "".join(c if c.isprintable() else f"\\x{ord(c):02x}" if ord(c) < 256 else f"\\u{ord(c):04x}" for c in text)
 
 
 # Keys
@@ -225,12 +315,12 @@ def spki(public):
     return composite_spki(b"".join(k.public_bytes_raw() for k in public))
 
 
-def from_spki(der):
+def from_spki(info):
     """A key's public keys, in order, from its DER SubjectPublicKeyInfo."""
     head = composite_spki(bytes(MLDSA65_PUBLIC + 32))[:-MLDSA65_PUBLIC - 32]  # fmt: skip
-    if not der.startswith(head):
-        return [serialization.load_der_public_key(der)]
-    raw = der[len(head) :]
+    if not info.startswith(head):
+        return [serialization.load_der_public_key(info)]
+    raw = info[len(head) :]
     if len(raw) != MLDSA65_PUBLIC + 32:
         raise ValueError("a composite public key of the wrong length")
     return [mldsa.MLDSA65PublicKey.from_public_bytes(raw[:MLDSA65_PUBLIC]),
@@ -242,17 +332,21 @@ def composite_spki(raw):
     return der(0x30, der(0x30, der(0x06, OID)) + der(0x03, b"\0" + raw))
 
 
+def composite_message(d, ctx):
+    """RFC 10073's M' for a digest and an application context."""
+    return DOMAIN + LABEL + bytes([len(ctx)]) + ctx + d
+
+
 def der(tag, body):
     """A DER element."""
     n = len(body)
-    length = (
-        bytes([n]) if n < 128 else bytes([0x80 | (n.bit_length() + 7) // 8]) + n.to_bytes((n.bit_length() + 7) // 8)
-    )
-    return bytes([tag]) + length + body
+    size = (n.bit_length() + 7) // 8
+    return bytes([tag]) + (bytes([n]) if n < 128 else bytes([0x80 | size]) + n.to_bytes(size)) + body
 
 
-def composite_message(d):
-    return DOMAIN + LABEL + b"\0" + d
+def pem(label, data):
+    lines = textwrap.wrap(base64.b64encode(data).decode(), 64)
+    return "\n".join([f"-----BEGIN {label}-----", *lines, f"-----END {label}-----", ""]).encode()
 
 
 def fingerprint(info):
@@ -278,14 +372,16 @@ def message(data):
 
 
 def digest(data):
-    """What every signature signs: the SHA-512 of the signed message."""
+    """What every signature signs (with its context): the SHA-512 of the signed message."""
     return hashlib.sha512(message(data)).digest()
 
 
 def parse(data):
-    """(lines, the slice of lines holding the RUBIN-SIG block or None, {n: (fingerprint, algorithm, base64)})."""
+    """(lines, the slice of lines holding the RUBIN-SIG block or None, {n: (fingerprint, algorithm, signature)})."""
     if not data.endswith(b"\n"):
         raise Malformed("the file does not end with a line feed")
+    if b"\0" in data:
+        raise Malformed("the file has a NUL byte")
     lines = split(data)
     at = [i for i, x in enumerate(lines) if x.startswith(PREFIX)]
     if not at:
@@ -301,7 +397,7 @@ def parse(data):
     for x in lines[block.start + 1 : block.stop]:
         m = LINE.fullmatch(x[len(PREFIX) : -1])
         if not m:
-            raise Malformed(f"not a RUBIN-SIG line: {x.decode(errors='replace').strip()}")
+            raise Malformed(f"not a RUBIN-SIG line: {x.decode(errors='backslashreplace').strip()}")
         n, fp, alg, k, chunk = int(m[1]), m[2], m[3], m[4], m[5]
         if fp:
             if n in sigs:
@@ -316,9 +412,23 @@ def parse(data):
         sigs[n][2].append(chunk)
         if int(k) != len(sigs[n][2]):
             raise Malformed(f"signature {n}: lines out of order")
-    if any(not chunks for _, _, chunks in sigs.values()):
-        raise Malformed("a signature has no signature lines")
-    return lines, block, {n: (fp, alg, b"".join(c)) for n, (fp, alg, c) in sigs.items()}
+    return lines, block, {n: (fp, alg, decoded(n, chunks)) for n, (fp, alg, chunks) in sigs.items()}
+
+
+def decoded(n, chunks):
+    """Signature n's bytes, from its chunks of canonical base64."""
+    text = b"".join(chunks)
+    if not chunks:
+        raise Malformed(f"signature {n}: no signature lines")
+    if any(len(c) != CHUNK for c in chunks[:-1]):
+        raise Malformed(f"signature {n}: its lines are not of {CHUNK} base64 characters (but the last)")
+    try:
+        sig = base64.b64decode(text, validate=True)
+    except ValueError:
+        sig = None
+    if sig is None or base64.b64encode(sig) != text:
+        raise Malformed(f"signature {n}: not canonical base64")
+    return sig
 
 
 def stamp(lines, block):
@@ -331,9 +441,14 @@ def stamp(lines, block):
     return head if all(x.startswith(b"!") for x in head) else []
 
 
+def opens_comment(line):
+    """Whether a line (bytes) opens a "# comment" block: "#" and "comment", separated by spaces or tabs."""
+    return re.fullmatch(rb"[ \t]*#[ \t]+comment[ \t\r]*\n?", line) is not None
+
+
 def comment_end(lines):
     """The index of the line after the file's first "# comment" block."""
-    start = next((i for i, x in enumerate(lines) if x.split() == [b"#", b"comment"]), None)
+    start = next((i for i, x in enumerate(lines) if opens_comment(x)), None)
     if start is None:
         raise Malformed("the header has no '# comment' block")
     end = start + 1
