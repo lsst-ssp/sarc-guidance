@@ -1,4 +1,4 @@
-"""ADES PSV in and out. Rows are written back as read, except for the error floor (write)."""
+"""ADES PSV in and out. Rows are written back as read, except for the error floor (text)."""
 
 import textwrap
 from dataclasses import dataclass
@@ -10,6 +10,7 @@ NUMERIC = ("ra", "dec", "rmsRA", "rmsDec")  # parsed as floats; a blank is NaN
 LINE_MAX = 100  # ADES: the longest value of a header "! line"
 MJD0 = datetime(1858, 11, 17, tzinfo=UTC)
 SIGNATURE = "! line RUBIN-SIG:"  # the lines of a signature block (SIGNING.md)
+STAMP, STAMP_END = "! line Checked by ", "! line this file: "  # the first and last lines of the checker's stamp
 
 
 @dataclass
@@ -36,16 +37,26 @@ def read(path):
     return Psv(lines[: k + 1], rows, np.rec.fromarrays(cols, names=names))
 
 
-def write(path, psv, rows, error_floor, mag_floor, comments):
-    """Write the header, with each of comments as "! line"s of its "# comment" block, and the given data rows
-    (indices) in file order, with error_floor (arcsec) added in quadrature to rmsRA and rmsDec, rmsCorr rescaled to
-    keep the covariance, and mag_floor (mag) added in quadrature to rmsMag. Blank values stay blank."""
+def text(psv, rows, error_floor, mag_floor, comments):
+    """The file to write: the header, with each of comments as "! line"s of its "# comment" block, and the given
+    data rows (indices) in file order, with error_floor (arcsec) added in quadrature to rmsRA and rmsDec, rmsCorr
+    rescaled to keep the covariance, and mag_floor (mag) added in quadrature to rmsMag. Blank values stay blank."""
     names = list(psv.data.dtype.names)
-    head = [x for x in psv.head if not x.startswith(SIGNATURE)]  # a new file: any old signatures are void
-    with open(path, "w") as f:
-        f.writelines(with_comments(head, comments))
-        rows = (psv.lines[i].rstrip("\n") + "\n" for i in sorted(rows))  # the last row ends with a newline too
-        f.writelines(with_floor(row, names, error_floor, mag_floor) for row in rows)
+    head = without_stamps([x for x in psv.head if not x.startswith(SIGNATURE)])  # a new file: old ones are void
+    rows = (psv.lines[i].rstrip("\n") + "\n" for i in sorted(rows))  # the last row ends with a newline too
+    return "".join(with_comments(head, comments)) + "".join(with_floor(r, names, error_floor, mag_floor) for r in rows)
+
+
+def without_stamps(head):
+    """head without the checker's stamps (SIGNING.md): each a "Checked by" line and the "! line"s after it, up to
+    its "this file:" line or the end of its block."""
+    out, inside = [], False
+    for x in head:
+        inside = x.startswith(STAMP) or (inside and x.startswith("! line "))
+        if not inside and not x.startswith(STAMP_END):
+            out.append(x)
+        inside = inside and not x.startswith(STAMP_END)
+    return out
 
 
 def with_comments(head, comments):

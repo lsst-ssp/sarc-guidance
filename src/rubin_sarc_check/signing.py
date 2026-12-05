@@ -13,6 +13,7 @@ from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ed25519, mldsa
 
 PREFIX = b"! line RUBIN-SIG:"
+STAMP = b"! line Checked by "  # the first line of the checker's stamp
 CHUNK = 72  # base64 characters per line
 ALGS = {  # name: (private key class, public key class), in the order a composite's parts are written
     "ed25519": (ed25519.Ed25519PrivateKey, ed25519.Ed25519PublicKey),
@@ -50,17 +51,21 @@ def sign(data, keys):
     return b"".join(lines[:at] + new + lines[at:])
 
 
-def load_private(path):
+def passphrase():
+    """The passphrase of encrypted private keys (or None), taken out of the environment so that no process started
+    later inherits it."""
+    return os.environ.pop(PASSPHRASE, None) or None
+
+
+def load_private(path, password):
     """The private keys in a PEM file: one, or two for a composite key."""
-    password = os.environ.get(PASSPHRASE)
     return [serialization.load_pem_private_key(b, password and password.encode()) for b in pem_blocks(path)]
 
 
-def new_key(algs, path):
-    """Write a new private key (algs: e.g. "ed25519+ml-dsa-65") to path, readable by its owner only, encrypted if
-    RUBIN_SIG_PASSPHRASE is set; return its private keys."""
+def new_key(algs, path, password):
+    """Write a new private key (algs: e.g. "ed25519+ml-dsa-65") to path, readable by its owner only, encrypted with
+    password (if not None); return its private keys."""
     keys = [ALGS[a][0].generate() for a in algs.split("+")]
-    password = os.environ.get(PASSPHRASE)
     crypt = serialization.BestAvailableEncryption(password.encode()) if password else serialization.NoEncryption()
     pem = b"".join(k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, crypt) for k in keys)
     with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as f:
@@ -79,30 +84,44 @@ def key_entry(name, role, keys):
 # Verification
 
 
-def verify(data, registry, policy=POLICY, today=None):
-    """(valid, report lines) of a PSV file's bytes, against a key list (keys.json's contents) and a policy."""
+def verify(data, keys, policy=POLICY, today=None):
+    """(valid, report lines) of a PSV file's bytes, against a key list (from keyring) and a policy."""
     try:
-        _, _, sigs = parse(data)
+        lines, block, sigs = parse(data)
     except Malformed as e:
         return False, [f"malformed: {e}"]
     today = today or datetime.date.today()
-    keys = {fingerprint(load_public(e["public"])): e for e in registry["keys"]}
     msg = message(data)
     status = {n: check(msg, groups, keys.get(fp), today) for n, (fp, groups) in sigs.items()}
-    report, used = [], set()
-    for i, r in enumerate(policy["require"], 1):
-        want = f"required {i}, a current {r['role']} key ({', '.join(r['algs'])}):"
-        met = [
-            n
-            for n, (fp, _) in sorted(sigs.items())
-            if status[n] == "valid" and keys[fp]["role"] == r["role"] and algs(keys[fp]) in r["algs"]
-        ]
-        used.update(met[:1])
-        report.append(f"{want} signature {met[0]} ({describe(keys[sigs[met[0]][0]])})" if met else f"{want} none")
+    good = [(n, fp) for n, (fp, _) in sorted(sigs.items()) if status[n] == "valid"]
+    options = [[(n, fp) for n, fp in good if keys[fp]["role"] == r["role"] and algs(keys[fp]) in r["algs"]]
+               for r in policy["require"]]  # fmt: skip
+    met = match(options)
+    report = [f"stamp: {x.decode(errors='replace').rstrip()}" for x in stamp(lines, block)]
+    report.append(f"signed message: sha256 {hashlib.sha256(msg).hexdigest()}")
+    for i, (r, o) in enumerate(zip(policy["require"], options, strict=True)):
+        want = f"required {i + 1}, a current {r['role']} key ({', '.join(r['algs'])}):"
+        if met:
+            report.append(f"{want} signature {met[i]} ({describe(keys[sigs[met[i]][0]])})")
+        else:
+            report.append(f"{want} {'not met: no signature of its own, by a key of its own' if o else 'none'}")
     for n, (fp, _) in sorted(sigs.items()):
-        if n not in used:
+        if n not in (met or []):
             report.append(f"other: signature {n} ({describe(keys[fp]) if fp in keys else fp}): {status[n]}")
-    return len(used) == len(policy["require"]), report
+    return met is not None, report
+
+
+def match(options, taken=()):
+    """A signature number for each requirement (options: its valid (number, fingerprint)s), no key used twice; or
+    None."""
+    if not options:
+        return []
+    for n, fp in options[0]:
+        if fp not in taken:
+            rest = match(options[1:], (*taken, fp))
+            if rest is not None:
+                return [n, *rest]
+    return None
 
 
 def check(msg, groups, entry, today):
@@ -111,7 +130,7 @@ def check(msg, groups, entry, today):
         return "unknown key"
     if sorted(groups) != sorted(entry["algs"]):
         return f"its parts ({'+'.join(sorted(groups, key=list(ALGS).index))}) are not its key's ({algs(entry)})"
-    for key in load_public(entry["public"]):
+    for key in entry["keys"]:
         try:
             key.verify(base64.b64decode(groups[alg(key)], validate=True), msg)
         except (InvalidSignature, ValueError):
@@ -127,43 +146,57 @@ def describe(entry):
 
 def algs(entry):
     """A key's algorithms as the policy names them, e.g. "ed25519+ml-dsa-65"."""
-    return "+".join(sorted(entry["algs"], key=list(ALGS).index))
+    return "+".join(entry["algs"])
 
 
-def load_registry(path=KEYS):
-    return json.loads(Path(path).read_text())
-
-
-def load_public(pems):
-    return [serialization.load_pem_public_key(p.encode()) for p in pems]
+def keyring(path=KEYS):
+    """The key list at path, checked (SIGNING.md, Keys): {fingerprint: its entry, with its public keys as "keys"
+    and their algorithms, in order, as "algs"}."""
+    keys, seen = {}, set()
+    for e in json.loads(Path(path).read_text())["keys"]:
+        public = sorted((serialization.load_pem_public_key(p.encode()) for p in e["public"]), key=order)
+        names = [alg(k) for k in public]
+        if sorted(names) != sorted(e["algs"]) or len(set(names)) != len(names):
+            raise ValueError(f"key list: {e['name']}: its algorithms are not those of its public keys")
+        for k in public:
+            if spki(k) in seen:
+                raise ValueError(f"key list: {e['name']}: a public key that appears twice")
+            seen.add(spki(k))
+        keys[fingerprint(public)] = {**e, "algs": names, "keys": public}
+    return keys
 
 
 # The format
 
 
+def split(data):
+    """data's lines, each ending with its line feed (but the last, if data does not end with one)."""
+    return re.findall(rb"[^\n]*\n|[^\n]+\Z", data)
+
+
 def message(data):
     """The signed message: data without its RUBIN-SIG lines."""
-    return b"".join(x for x in data.splitlines(keepends=True) if not x.startswith(PREFIX))
+    return b"".join(x for x in split(data) if not x.startswith(PREFIX))
 
 
 def parse(data):
     """(lines, the slice of lines holding the RUBIN-SIG block or None, {n: (fingerprint, {alg: base64})})."""
     if not data.endswith(b"\n"):
-        raise Malformed("the file does not end with a line ending")
-    lines = data.splitlines(keepends=True)
+        raise Malformed("the file does not end with a line feed")
+    lines = split(data)
     at = [i for i, x in enumerate(lines) if x.startswith(PREFIX)]
     if not at:
         return lines, None, {}
     block = slice(at[0], at[-1] + 1)
     if at != list(range(block.start, block.stop)):
         raise Malformed("the RUBIN-SIG lines are not one block")
-    if block.stop != comment_end(lines) or lines[block.start].rstrip(b"\r\n") != PREFIX + b"v1":
+    if block.stop != comment_end(lines) or lines[block.start] != PREFIX + b"v1\n":
         raise Malformed(
             "the RUBIN-SIG block does not start with RUBIN-SIG:v1 at the end of the first '# comment' block"
         )
     sigs, last = {}, None
     for x in lines[block.start + 1 : block.stop]:
-        m = LINE.fullmatch(x[len(PREFIX) :].rstrip(b"\r\n"))
+        m = LINE.fullmatch(x[len(PREFIX) : -1])
         if not m:
             raise Malformed(f"not a RUBIN-SIG line: {x.decode(errors='replace').strip()}")
         n, fp, name, k, chunk = int(m[1]), m[2], m[3], m[4], m[5]
@@ -184,25 +217,41 @@ def parse(data):
     return lines, block, {n: (fp, {a: b"".join(c) for a, c in g.items()}) for n, (fp, g) in sigs.items()}
 
 
+def stamp(lines, block):
+    """The stamp: the lines from the last "Checked by" line of the first "# comment" block to the signature
+    block."""
+    if block is None:
+        return []
+    start = next((i for i in range(block.start - 1, -1, -1) if lines[i].startswith(STAMP)), None)
+    head = lines[start : block.start] if start is not None else []
+    return head if all(x.startswith(b"!") for x in head) else []
+
+
 def comment_end(lines):
     """The index of the line after the file's first "# comment" block."""
     start = next((i for i, x in enumerate(lines) if x.split() == [b"#", b"comment"]), None)
     if start is None:
         raise Malformed("the header has no '# comment' block")
     end = start + 1
-    while lines[end].startswith(b"!"):
+    while end < len(lines) and lines[end].startswith(b"!"):
         end += 1
     return end
 
 
+def spki(key):
+    return key.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+
+
 def fingerprint(public_keys):
     """SHA-256 (hex) of the keys' DER SubjectPublicKeyInfos, concatenated."""
-    spki = serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
-    return hashlib.sha256(b"".join(k.public_bytes(*spki) for k in public_keys)).hexdigest()
+    return hashlib.sha256(b"".join(spki(k) for k in public_keys)).hexdigest()
 
 
 def alg(key):
-    return next(name for name, classes in ALGS.items() if isinstance(key, classes))
+    name = next((name for name, classes in ALGS.items() if isinstance(key, classes)), None)
+    if name is None:
+        raise ValueError(f"not an algorithm of RUBIN-SIG: {type(key).__name__}")
+    return name
 
 
 def order(key):

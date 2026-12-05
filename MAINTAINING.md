@@ -59,17 +59,22 @@
 [SIGNING.md](SIGNING.md) states the format (RUBIN-SIG v1) and how signatures are verified;
 `src/rubin_sarc_check/signing.py` implements it. Change SIGNING.md first.
 
-- `--sign KEYFILE` (with `--psv-out`, repeatable) signs each file written, one signature per key. It is in `--help`,
-  not the README. The checker drops any signature block from a file it rewrites.
+- `--sign KEYFILE` (with `--psv-out` and `--rubin-verify`, repeatable) signs each file written, one signature per
+  key: a Rubin signature means the file passed the database check too. It is in `--help`, not the README. The
+  checker drops any signature block and stamp from a file it rewrites.
 - `rubin-sarc-key NAME ALGS OUT.pem` makes a key (`ed25519`, `ml-dsa-65` or the composite `ed25519+ml-dsa-65`),
   writes the private key (mode 0600; encrypted if `RUBIN_SIG_PASSPHRASE` is set, which is also where `--sign` reads
-  the passphrase from) and prints its entry for `src/rubin_sarc_check/keys.json` and its fingerprint. Private keys
-  never go in the repository.
-- `keys.json` is the key list bundled with the checker; `rubin-sarc-verify` uses it unless given `--keys`. Adding
-  or retiring a key (set `retired` to the date) is a change to it, released with a version tag. A composite key is
-  one entry; its halves are never listed on their own.
+  the passphrase from; it warns if not) and prints its entry for `src/rubin_sarc_check/keys.json` and its
+  fingerprint. Both commands remove the passphrase from their environment once read, so no worker process
+  inherits it. Private keys never go in the repository.
+- `keys.json` is the key list bundled with the checker; `rubin-sarc-verify` uses it unless given `--keys`, and
+  refuses a list whose entries' algorithms are not their keys' or that lists a public key twice. Adding or retiring
+  a key (set `retired` to the date) is a change to it, released with a version tag. Retiring a key invalidates
+  every file it signed (SIGNING.md, What a valid signature means). A composite key is one entry; its halves are
+  never listed on their own.
 - The default policy (`signing.POLICY`) requires one valid signature by a current `rubin` key with an accepted
-  algorithm. When Ed25519 alone is no longer acceptable (NIST deprecates it after 2030), drop `ed25519` from it.
+  algorithm. When Ed25519 alone is no longer acceptable (NIST deprecates it after 2030), drop `ed25519` from it
+  and retire the Ed25519-only keys: only then do the composite keys protect against a quantum computer.
 - Plan: start with Ed25519; move to `ed25519+ml-dsa-65` once the MPC confirms that a `# comment` block of ~65 lines
   is fine.
 

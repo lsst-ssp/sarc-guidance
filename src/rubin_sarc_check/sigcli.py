@@ -15,11 +15,14 @@ def verify(argv=None):
     p.add_argument("--keys", default=signing.KEYS, help="the key list (default: the one bundled with the checker)")
     p.add_argument("--policy", help="a JSON file naming the signatures required (default: a current Rubin key)")
     a = p.parse_args(argv)
-    registry = signing.load_registry(a.keys)
+    try:
+        keys = signing.keyring(a.keys)
+    except ValueError as e:
+        p.error(str(e))
     policy = json.loads(Path(a.policy).read_text()) if a.policy else signing.POLICY
     ok = True
     for path in a.psv:
-        valid, report = signing.verify(Path(path).read_bytes(), registry, policy)
+        valid, report = signing.verify(Path(path).read_bytes(), keys, policy)
         ok &= valid
         print(f"{path}: {'VALID' if valid else 'INVALID'}")
         for line in report:
@@ -35,7 +38,11 @@ def key(argv=None):
     p.add_argument("out", help="write the private key here (a new file; encrypted if RUBIN_SIG_PASSPHRASE is set)")
     p.add_argument("--role", default="rubin", help="its role in the key list (default: %(default)s)")
     a = p.parse_args(argv)
-    entry = signing.key_entry(a.name, a.role, signing.new_key(a.algs, a.out))
-    print(json.dumps(entry, indent=2))
-    print(f"fingerprint: {signing.fingerprint(signing.load_public(entry['public']))}", file=sys.stderr)
+    password = signing.passphrase()
+    if password is None:
+        print(f"rubin-sarc-key: WARNING: {a.out} is not encrypted (RUBIN_SIG_PASSPHRASE is not set)", file=sys.stderr)
+    private = signing.new_key(a.algs, a.out, password)
+    print(json.dumps(signing.key_entry(a.name, a.role, private), indent=2))
+    public = sorted((k.public_key() for k in private), key=signing.order)
+    print(f"fingerprint: {signing.fingerprint(public)}", file=sys.stderr)
     return 0

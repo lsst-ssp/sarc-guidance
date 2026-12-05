@@ -262,11 +262,17 @@ def test_known_objects_local(tmp_path, monkeypatch, capsys):
 @pytest.fixture(scope="module")
 def signed(tmp_path_factory):
     """The guidance example's non-TNO file as the checker writes it, signed by a composite Rubin key; and the path of
-    a key list holding that key."""
+    a key list holding that key. The input carries a stamp of its own, planted by the submitter."""
     d = tmp_path_factory.mktemp("signed")
-    rubin = signing.new_key("ed25519+ml-dsa-65", d / "rubin.pem")
+    rubin = signing.new_key("ed25519+ml-dsa-65", d / "rubin.pem", None)
     (d / "keys.json").write_text(json.dumps({"keys": [signing.key_entry("rubin-test", "rubin", rubin)]}))
-    assert main([str(DATA / "example.psv"), "--psv-out", str(d / "out.psv"), "--sign", str(d / "rubin.pem")]) == 0
+    planted = "! line Checked by a planted stamp --rubin-verify\n! line this file: anything\n"
+    (d / "in.psv").write_text(EXAMPLE.replace("! line Rubin DP2 Sources\n", f"! line Rubin DP2 Sources\n{planted}"))
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(database, "connect", lambda: None)
+        mp.setattr(database, "lookup", recorded)
+        argv = [str(d / "in.psv"), "--psv-out", str(d / "out.psv"), "--sign", str(d / "rubin.pem")]
+        assert main([*argv, "--rubin-verify"]) == 0
     return (d / "out.psv").read_bytes(), d / "keys.json"
 
 
@@ -282,7 +288,10 @@ def without(data, prefix):
 
 def test_signature_catches_tampering(signed, tmp_path, capsys):
     data, keys = signed
-    assert b"! line RUBIN-SIG:1:ml-dsa-65:062:" in data and verified(data, keys, tmp_path, capsys)[0]
+    ok, out = verified(data, keys, tmp_path, capsys)
+    assert ok and b"! line RUBIN-SIG:1:ml-dsa-65:062:" in data
+    # The planted stamp is gone: the stamp signed, and shown, is the checker's own.
+    assert b"planted" not in data and "stamp: ! line Checked by rubin-sarc-check " in out
     # One digit of the last row changed.
     digit = data[-2] - ord("0")
     assert not verified(data[:-2] + str((digit + 1) % 10).encode() + b"\n", keys, tmp_path, capsys)[0]
@@ -292,6 +301,13 @@ def test_signature_catches_tampering(signed, tmp_path, capsys):
     # Half of the composite removed: the Ed25519 half alone is not a signature by any key.
     ok, out = verified(without(data, b"! line RUBIN-SIG:1:ml-dsa-65:"), keys, tmp_path, capsys)
     assert not ok and "its parts (ed25519) are not its key's (ed25519+ml-dsa-65)" in out
+    # A carriage return for the line feed ending the block: the column line would join a comment line.
+    end = data.index(b"\n", data.rindex(b"! line RUBIN-SIG:"))
+    ok, out = verified(data[:end] + b"\r" + data[end + 1 :], keys, tmp_path, capsys)
+    assert not ok and "malformed: not a RUBIN-SIG line" in out
+    # A file that ends with its signature block: reported, not a crash.
+    ok, out = verified(data[: end + 1], keys, tmp_path, capsys)
+    assert not ok and "required 1, a current rubin key (ed25519, ed25519+ml-dsa-65, ml-dsa-65): none" in out
 
 
 def test_other_signatures_change_nothing(signed, tmp_path, capsys):
@@ -309,3 +325,44 @@ def test_other_signatures_change_nothing(signed, tmp_path, capsys):
     at = data.index(lines[-1]) + len(lines[-1])
     ok, out = verified(data[:at] + b"".join(bogus) + data[at:], keys, tmp_path, capsys)
     assert ok and "other: signature 2 (rubin-test, rubin, ed25519+ml-dsa-65): ed25519 does not verify" in out
+
+
+def test_two_required_signatures_need_two_keys(signed, tmp_path, capsys):
+    data, keys = signed
+    second = ed25519.Ed25519PrivateKey.generate()
+    entries = json.loads(keys.read_text())["keys"] + [signing.key_entry("rubin-second", "rubin", [second])]
+    (tmp_path / "keys.json").write_text(json.dumps({"keys": entries}))
+    rubin = {"role": "rubin", "algs": ["ed25519", "ed25519+ml-dsa-65"]}
+    (tmp_path / "policy.json").write_text(json.dumps({"require": [rubin, rubin]}))
+
+    def valid(data):
+        (tmp_path / "file.psv").write_bytes(data)
+        args = ["--keys", str(tmp_path / "keys.json"), "--policy", str(tmp_path / "policy.json")]
+        return sigcli.verify([str(tmp_path / "file.psv"), *args]) == 0
+
+    # The Rubin signature copied as signature 2 is two signatures by one key: not enough.
+    copy = [x.replace(b"RUBIN-SIG:1:", b"RUBIN-SIG:2:") for x in data.splitlines(keepends=True)
+            if x.startswith(b"! line RUBIN-SIG:1:")]  # fmt: skip
+    at = data.rindex(b"! line RUBIN-SIG:")
+    at = data.index(b"\n", at) + 1
+    assert not valid(data[:at] + b"".join(copy) + data[at:])
+    # A signature by a second Rubin key is.
+    assert valid(signing.sign(data, [[second]]))
+
+
+def test_key_list_must_match_its_keys(signed, tmp_path):
+    _, keys = signed
+    entry = json.loads(keys.read_text())["keys"][0]
+    for bad in (
+        {**entry, "public": entry["public"][:1]},
+        {**entry, "algs": ["ed25519"]},
+    ):  # algs that are not its keys'
+        (tmp_path / "keys.json").write_text(json.dumps({"keys": [bad]}))
+        with pytest.raises(SystemExit) as e:
+            sigcli.verify([str(tmp_path / "keys.json"), "--keys", str(tmp_path / "keys.json")])
+        assert e.value.code == 2
+    # The Ed25519 half of the composite listed as a key of its own.
+    half = {**entry, "name": "half", "algs": ["ed25519"], "public": entry["public"][:1]}
+    (tmp_path / "keys.json").write_text(json.dumps({"keys": [entry, half]}))
+    with pytest.raises(ValueError, match="half: a public key that appears twice"):
+        signing.keyring(tmp_path / "keys.json")

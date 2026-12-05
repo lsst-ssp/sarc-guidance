@@ -86,7 +86,8 @@ a file is the one Rubin signed, unchanged:
 rubin-sarc-verify file.psv
 ```
 
-It prints `VALID` or `INVALID` with the signatures found, and exits with status 1 if a file is not valid. A signed
+It prints `VALID` or `INVALID` with the signatures found and the checker's stamp (its version, the time of the
+check and its settings), and exits with status 1 if a file is not valid. A signed
 file must travel unchanged: converting its line endings breaks the signature. [SIGNING.md](SIGNING.md) states the
 format and how to check a signature with OpenSSL alone.
 

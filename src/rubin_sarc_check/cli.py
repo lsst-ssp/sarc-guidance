@@ -5,6 +5,7 @@ import csv
 import math
 import os
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 from . import database, fileformat, known, psv, signing
@@ -68,7 +69,7 @@ def main(argv=None):
         "--sign",
         action="append",
         metavar="KEYFILE",
-        help="with --psv-out: sign the files written with this private key (PEM; repeat for more signatures; "
+        help="with --psv-out and --rubin-verify: sign the files written with this private key (PEM; repeat for more signatures; "
         "the passphrase of an encrypted key from RUBIN_SIG_PASSPHRASE)",
     )
     p.add_argument(
@@ -149,9 +150,13 @@ def main(argv=None):
     p.add_argument("--rubin-report", help="with --rubin-verify: write every row that fails it here (CSV)")
     p.add_argument("--version", action="version", version=describe())
     a = p.parse_args(argv)
-    if a.sign and not a.psv_out:
-        p.error("--sign needs --psv-out")
-    keys = [signing.load_private(k) for k in a.sign or []]  # before the work, so a bad key fails fast
+    if a.sign and not (a.psv_out and a.rubin_verify):
+        p.error("--sign needs --psv-out and --rubin-verify")  # Rubin signs only what passed its own checks
+    password = signing.passphrase()
+    try:  # before the work, so a bad key fails fast
+        keys = [signing.load_private(k, password) for k in a.sign or []]
+    except (TypeError, ValueError) as e:  # no passphrase, or a wrong one
+        p.error(f"--sign: {e}")
 
     from layup.utilities.cache_location import default_cache_dir
 
@@ -179,7 +184,7 @@ def main(argv=None):
         + (" --skip-known-objects" if a.skip_known_objects else f" --known-objects {a.known_objects}")
         + (" --rubin-verify" if a.rubin_verify else "")
     )
-    stamp = f"{describe()} {settings}"
+    stamp = f"{describe()} on {datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} {settings}"
     print(f"{stamp} --jobs {jobs}")
     try:
         for w in fileformat.validate(data, a.any_obssubid, a.rubin_submitter):
@@ -235,9 +240,9 @@ def main(argv=None):
                 print(f"{path}: no passing {what}; not written")
                 continue
             rows = [i for r in chosen for i in r.rows]
-            psv.write(path, data, rows, opt.error_floor, opt.mag_floor, [f"Checked by {stamp}", f"this file: {what}"])
-            if keys:
-                path.write_bytes(signing.sign(path.read_bytes(), keys))
+            comments = [f"Checked by {stamp}", f"this file: {what}"]
+            text = psv.text(data, rows, opt.error_floor, opt.mag_floor, comments).encode()
+            path.write_bytes(signing.sign(text, keys) if keys else text)
             print(f"{path}: {len(chosen)} {what}, {len(rows)} rows")
     return 0 if len(passed) == len(results) else 1
 

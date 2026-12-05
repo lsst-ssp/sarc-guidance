@@ -6,12 +6,22 @@ byte for byte the one that was signed. `src/rubin_sarc_check/signing.py` impleme
 
 ## Signed message
 
-The file's exact bytes, with every line that starts `! line RUBIN-SIG:` removed (with its line ending). Nothing
+A line is everything up to and including a line feed (`\n`); a carriage return (`\r`) is an ordinary byte of its
+line. The signed message is the file's exact bytes, with every line that starts `! line RUBIN-SIG:` removed. Nothing
 else is changed: there is no normalisation of line endings or white space. Every signature in a file signs this
-same message. The file must end with a line ending.
+same message. The file must end with a line feed.
 
 Anything a signer wants signed (who signed, when, with what settings) goes in an ordinary comment line before
-signing, as the checker's stamp does (`! line Checked by rubin-sarc-check ...`).
+signing: the stamp.
+
+## The stamp
+
+The checker writes its stamp at the end of the first `# comment` block, just before the signature block: a
+`! line Checked by` line (the checker's version and commit, the UTC time of the check and every setting that
+affects the result), wrapped over more `! line` lines as needed, then a `! line this file:` line. It first drops any
+stamp already in the file it rewrites, so a stamp planted by the submitter is not signed. The stamp is the lines
+from the last `! line Checked by` line in the first `# comment` block to the signature block; `rubin-sarc-verify`
+prints it.
 
 ## Layout
 
@@ -19,10 +29,10 @@ The signature lines form one block at the end of the first `# comment` block in 
 ADES blocks is signed whole, all its headers and data included; its signature block is in the first `# comment`
 block.)
 
-
 ```
 # comment
-! line Checked by rubin-sarc-check v0.14.0 (commit ...) --error-floor 0.01 ...
+! line Checked by rubin-sarc-check v0.14.0 (commit ...) on 2026-12-04T17:03:12Z --error-floor 0.01 ...
+! line this file: non-TNO linkages
 ! line RUBIN-SIG:v1
 ! line RUBIN-SIG:1:key:<fingerprint>
 ! line RUBIN-SIG:1:ed25519:001:<base64>
@@ -47,8 +57,9 @@ block.)
 - Algorithms: `ed25519` (RFC 8032) and `ml-dsa-65` (FIPS 204, pure ML-DSA, empty context). A signature with only
   one group uses a key of that algorithm. A **composite** (hybrid) signature has two groups, `ed25519` and
   `ml-dsa-65`, under one key; it is valid only if both verify.
+- Each line of the block is exactly as shown, ending in a bare line feed: no carriage return, no other white space.
 - Every `RUBIN-SIG` line must be in this block. A line elsewhere, a broken block, or a file not ending with a line
-  ending makes the file malformed, and invalid.
+  feed makes the file malformed, and invalid.
 
 Every value is within the ADES limit of 100 characters (`RUBIN-SIG:10:ml-dsa-65:001:` and 72 characters is 99).
 An Ed25519 signature takes 2 lines, an ML-DSA-65 signature 62, a composite 64 (plus the `key` line).
@@ -56,19 +67,24 @@ An Ed25519 signature takes 2 lines, an ML-DSA-65 signature 62, a composite 64 (p
 ## Keys
 
 Keys are dedicated to RUBIN-SIG and sign nothing else. The verifier's key list (`keys.json`, bundled with the
-checker, `--keys` for another) records, for each key, its name, role (e.g.
-`rubin`), algorithm or algorithms, public key or keys (PEM) and the date it was retired (or none). A composite
-key is one entry with two algorithms; its halves are never listed as keys of their own.
+checker, `--keys` for another) records, for each key, its name, role (e.g. `rubin`), algorithm or algorithms,
+public key or keys (PEM) and the date it was retired (or none). A composite key is one entry with two public keys,
+one per algorithm.
+
+The verifier refuses a key list in which an entry's algorithms are not those of its public keys, an entry has two
+keys of one algorithm, or a public key appears twice (in one entry or two). So the halves of a composite key are
+never keys of their own, and each fingerprint names one entry.
 
 ## Verification
 
 1. If the file is malformed, it is **invalid**.
 2. Each signature is checked on its own. It is valid if its fingerprint is in the key list, its groups are exactly
-   the algorithms the list records for that key, and each verifies over the signed message with the list's public
-   key. The algorithm is always taken from the list, never from the file.
+   the algorithms of that key, and each verifies over the signed message with the list's public key. The
+   algorithm is always taken from the list, never from the file.
 3. A policy names the signatures required. The default requires one: a valid signature by a current `rubin` key
    (not retired) with an accepted algorithm, `ed25519`, `ed25519+ml-dsa-65` or `ml-dsa-65`.
-4. The file is **valid** if and only if every requirement is met.
+4. The file is **valid** if and only if every requirement is met, each by a signature of its own, and no two by
+   the same key.
 5. Every other signature (invalid, by an unknown or retired key, or not required) is reported, and changes
    nothing.
 
@@ -90,8 +106,27 @@ non-UTF-8 bytes as binary. This checks the signature only: whether the key is a 
 list's business. An ML-DSA-65 group is checked the same way with OpenSSL 3.5 or later. `rubin-sarc-verify` does
 all of it.
 
+## What a valid signature means
+
+That the signed message is the one a current key of the list signed: for a Rubin key, that the file passed
+`rubin-sarc-check` with `--rubin-verify` (the checker signs nothing else) with the settings and at the time its
+stamp states. And no more:
+
+- **No freshness.** A signed file stays valid for as long as its key is current: it can be sent again, any time.
+  The stamp's time says when it was checked.
+- **Retiring a key retires its signatures.** Every file a retired key signed becomes invalid, whenever it was
+  signed. That is the point for a compromised key; for a routine change of key, re-sign any file still in transit.
+- **The key list is trusted as installed.** `keys.json` comes with the checker; an older version brings back the
+  keys it lists, retired since or not. Verify with a current release.
+- **Post-quantum protection** needs a post-quantum key (`ed25519+ml-dsa-65` or `ml-dsa-65`), and starts only once
+  no current key of the required role is Ed25519 alone and the policy no longer accepts `ed25519`.
+- **The bytes are not unique.** Renumbering, adding or removing signatures, and re-signing (ML-DSA signatures are
+  randomised) change the file's bytes, not its validity. To name a signed file, use the SHA-256 of its signed
+  message, which `rubin-sarc-verify` prints, not that of the file.
+
 ## Consequences
 
 - A signed file must travel as unchanged bytes: a conversion of line endings (CRLF), re-padding or re-wrapping
   breaks every signature. Send it as an attachment, not pasted.
-- The checker removes any signature block from a file it rewrites (`--psv-out`): the file it writes is a new one.
+- The checker removes any signature block and stamp from a file it rewrites (`--psv-out`): the file it writes is a
+  new one.
