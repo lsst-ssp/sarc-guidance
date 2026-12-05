@@ -4,8 +4,9 @@
   publish, the page design and checker development; `README.md` is for people using the checker.
 - `RULES.md` is the exact statement of the linkage rules. `src/rubin_sarc_check/` implements them; keep the two in
   step, and change RULES.md first. The prose in `index.md` should agree with RULES.md.
-- `SIGNING.md` is the exact statement of the signature format (RUBIN-SIG); `signing.py` implements it. Same rule:
-  change SIGNING.md first.
+- Signatures are X-ADES-SIG, from the ades-sign package (github.com/juriclab/ades-sign; its SPEC.md states the
+  format, and changes to it go there). `SIGNING.md` states Rubin's use of it (keys, policy, stamp); `signing.py`
+  implements that. Same rule: change SIGNING.md first.
 - Code style: assume inputs are well formed and fail fast; no workarounds for malformed data. Keep functions small
   and simple.
 - Tests: a few end-to-end tests of likely real problems, not exhaustive per-function unit tests.

@@ -6,15 +6,14 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 
 import numpy as np
-
-from .signing import opens_comment
+from ades_sign import opens_comment
 
 NUMERIC = ("ra", "dec", "rmsRA", "rmsDec")  # parsed as floats; a blank is NaN
 LINE_MAX = 100  # ADES: the longest value of a header "! line"
 MJD0 = datetime(1858, 11, 17, tzinfo=UTC)
-# Lines of the checker's own (SIGNING.md), as they look once their white space is collapsed and their case lowered:
+# Lines of the checker's own (SIGNING.md, and ades-sign's SPEC.md), as they look once their white space is collapsed and their case lowered:
 # a signature block's, and the first and last of its stamp.
-SIGNATURE, STAMP, STAMP_END = "! line rubin-sig:", "! line checked by", "! line this file:"
+SIGNATURE, STAMP, STAMP_END = "! line x-ades-sig:", "! line checked by", "! line this file:"
 
 
 @dataclass
@@ -26,7 +25,7 @@ class Psv:
 
 def read(path):
     with open(path) as f:
-        lines = re.findall(r"[^\n]*\n|[^\n]+\Z", f.read())  # as signing.split: on line feeds only
+        lines = re.findall(r"[^\n]*\n|[^\n]+\Z", f.read())  # as ades_sign.split: on line feeds only
     k = next(i for i, line in enumerate(lines) if line[0] not in "#!")
     second = next((i for i in range(k + 1, len(lines)) if lines[i][:1] in ("#", "!")), None)
     if second is not None:

@@ -8,6 +8,8 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
+import ades_sign
+
 from . import database, fileformat, known, psv, signing
 from .check import Options, check
 from .version import describe
@@ -70,7 +72,7 @@ def main(argv=None):
         action="append",
         metavar="KEYFILE",
         help="with --psv-out and --rubin-verify: sign the files written with this private key (PEM; repeat for more signatures; "
-        "the passphrase of an encrypted key from RUBIN_SIG_PASSPHRASE)",
+        "the passphrase of an encrypted key from ADES_SIGN_PASSPHRASE)",
     )
     p.add_argument(
         "--jobs",
@@ -152,15 +154,15 @@ def main(argv=None):
     a = p.parse_args(argv)
     if a.sign and not (a.psv_out and a.rubin_verify):
         p.error("--sign needs --psv-out and --rubin-verify")  # Rubin signs only what passed its own checks
-    password = signing.passphrase()
+    password = ades_sign.passphrase()
     try:  # before the work, so a bad key fails fast
-        keys = [signing.load_private(k, password) for k in a.sign or []]
+        keys = [ades_sign.load_private(k, password) for k in a.sign or []]
     except (TypeError, ValueError) as e:  # no passphrase, or a wrong one
         p.error(f"--sign: {e}")
     for k in a.sign or []:
-        if signing.unencrypted(k):
+        if ades_sign.unencrypted(k):
             print(f"WARNING: --sign {k}: the private key is not encrypted", file=sys.stderr)
-    for fp in signing.unlisted(keys):
+    for fp in ades_sign.unlisted(keys, ades_sign.keyring(signing.KEYS)):
         print(
             f"WARNING: --sign: key {fp} is not a current key of keys.json: its signatures will not verify",
             file=sys.stderr,
@@ -250,7 +252,7 @@ def main(argv=None):
             rows = [i for r in chosen for i in r.rows]
             comments = [f"Checked by {stamp}", f"this file: {what}"]
             text = psv.text(data, rows, opt.error_floor, opt.mag_floor, comments).encode()
-            path.write_bytes(signing.sign(text, keys) if keys else text)
+            path.write_bytes(ades_sign.sign(text, keys) if keys else text)
             print(f"{path}: {len(chosen)} {what}, {len(rows)} rows")
     return 0 if len(passed) == len(results) else 1
 
