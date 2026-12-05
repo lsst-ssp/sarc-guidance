@@ -15,7 +15,10 @@ signing, as the checker's stamp does (`! line Checked by rubin-sarc-check ...`).
 
 ## Layout
 
-The signature lines form one block at the end of the header's `# comment` block:
+The signature lines form one block at the end of the first `# comment` block in the file. (A file of several
+ADES blocks is signed whole, all its headers and data included; its signature block is in the first `# comment`
+block.)
+
 
 ```
 # comment

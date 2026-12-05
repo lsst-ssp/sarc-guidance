@@ -23,6 +23,9 @@ def read(path):
     with open(path) as f:
         lines = f.read().splitlines(keepends=True)
     k = next(i for i, line in enumerate(lines) if line[0] not in "#!")
+    second = next((i for i in range(k + 1, len(lines)) if lines[i][:1] in ("#", "!")), None)
+    if second is not None:
+        raise ValueError(f"line {second + 1}: a second header; files of several blocks are not supported: split them")
     names = [c.strip() for c in lines[k].split("|")]
     rows = [line for line in lines[k + 1 :] if line.strip()]
     cols = [np.array(c, dtype=object) for c in zip(*([c.strip() for c in r.split("|")] for r in rows), strict=True)]

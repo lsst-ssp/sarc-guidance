@@ -158,7 +158,9 @@ def parse(data):
     if at != list(range(block.start, block.stop)):
         raise Malformed("the RUBIN-SIG lines are not one block")
     if block.stop != comment_end(lines) or lines[block.start].rstrip(b"\r\n") != PREFIX + b"v1":
-        raise Malformed("the RUBIN-SIG block does not start with RUBIN-SIG:v1 at the end of the '# comment' block")
+        raise Malformed(
+            "the RUBIN-SIG block does not start with RUBIN-SIG:v1 at the end of the first '# comment' block"
+        )
     sigs, last = {}, None
     for x in lines[block.start + 1 : block.stop]:
         m = LINE.fullmatch(x[len(PREFIX) :].rstrip(b"\r\n"))
@@ -183,7 +185,7 @@ def parse(data):
 
 
 def comment_end(lines):
-    """The index of the line after the "# comment" block."""
+    """The index of the line after the file's first "# comment" block."""
     start = next((i for i, x in enumerate(lines) if x.split() == [b"#", b"comment"]), None)
     if start is None:
         raise Malformed("the header has no '# comment' block")

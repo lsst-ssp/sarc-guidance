@@ -155,7 +155,11 @@ def main(argv=None):
 
     from layup.utilities.cache_location import default_cache_dir
 
-    data = psv.read(a.psv)
+    try:
+        data = psv.read(a.psv)
+    except ValueError as e:  # a file of several blocks
+        print(f"rubin-sarc-check: {e}", file=sys.stderr)
+        return 2
     opt = Options(
         min_tracklet_sep=a.min_tracklet_sep,
         min_tracklet_duration=a.min_tracklet_duration,
