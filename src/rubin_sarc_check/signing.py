@@ -112,7 +112,7 @@ def verify(data, keys, policy=POLICY, today=None):
         return False, [f"malformed: {e}"]
     today = today or datetime.date.today()
     d = digest(data)
-    status = {n: check(d, sig, keys.get(fp), today) for n, (fp, _, sig) in sigs.items()}
+    status = {n: check(d, alg, sig, keys.get(fp), today) for n, (fp, alg, sig) in sigs.items()}
     good = [(n, sigs[n][0]) for n in sorted(sigs) if status[n] == "valid"]
     options = [[(n, fp) for n, fp in good if keys[fp]["role"] == r["role"] and keys[fp]["alg"] in r["algs"]]
                for r in policy["require"]]  # fmt: skip
@@ -145,10 +145,12 @@ def match(options, taken=()):
     return None
 
 
-def check(d, text, entry, today):
-    """A signature's status (text: its base64): valid, or why not."""
+def check(d, alg, text, entry, today):
+    """A signature's status (alg: its alg line; text: its base64): valid, or why not."""
     if entry is None:
         return "unknown key"
+    if alg != entry["alg"]:
+        return f"its alg line ({alg}) is not its key's algorithm ({entry['alg']})"
     try:
         verify_signature(entry["keys"], d, base64.b64decode(text, validate=True))
     except (InvalidSignature, ValueError):

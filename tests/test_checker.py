@@ -309,6 +309,9 @@ def test_signature_catches_tampering(signed, tmp_path, capsys):
     # The required signature stripped: the file is no longer signed by Rubin.
     ok, out = verified(without(data, b"! line RUBIN-SIG:1:"), keys, tmp_path, capsys)
     assert not ok and f"{ACCEPTED}: none" in out
+    # The alg line naming another algorithm than its key's.
+    ok, out = verified(data.replace(b"1:alg:mldsa65-ed25519-sha512", b"1:alg:ed25519"), keys, tmp_path, capsys)
+    assert not ok and "its alg line (ed25519) is not its key's algorithm (mldsa65-ed25519-sha512)" in out
     # A carriage return for the line feed ending the block: the column line would join a comment line.
     end = data.index(b"\n", data.rindex(b"! line RUBIN-SIG:"))
     ok, out = verified(data[:end] + b"\r" + data[end + 1 :], keys, tmp_path, capsys)

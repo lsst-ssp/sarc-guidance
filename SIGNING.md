@@ -73,8 +73,9 @@ block.)
 - Each signature is a `key` line, an `alg` line, then its signature lines. A signature's lines are contiguous.
 - `<fingerprint>`: 64 hex digits, the SHA-256 of the key's DER SubjectPublicKeyInfo. For a composite key, that of
   RFC 10073 (algorithm `1.3.6.1.5.5.7.6.48`, no parameters; the ML-DSA-65 public key followed by the Ed25519 one).
-- `alg` names the signature's algorithm, for people reading the file. It is not signed and plays no part in
-  verification: the algorithm is the key list's.
+- `alg` names the signature's algorithm, so that people reading the file can see it. It is not signed, and it must
+  name the algorithm of the signature's key in the key list: a signature whose `alg` line names another is
+  invalid.
 - The signature, in standard base64 (RFC 4648, with padding), in chunks of at most 76 characters (as in MIME, RFC
   2045), numbered `001`, `002`, ... in order with no gaps.
 - Each line of the block is exactly as shown, ending in a bare line feed: no carriage return, no other white space.
@@ -97,8 +98,9 @@ own, and each fingerprint names one entry.
 ## Verification
 
 1. If the file is malformed, it is **invalid**.
-2. Each signature is checked on its own. It is valid if its fingerprint is in the key list and it verifies with the
-   list's public key and algorithm. The algorithm is always taken from the list, never from the file's `alg` line.
+2. Each signature is checked on its own. It is valid if its fingerprint is in the key list, its `alg` line names
+   that key's algorithm, and it verifies with the list's public key and algorithm. The algorithm used is always the
+   list's: the `alg` line is only checked against it.
 3. A policy names the signatures required. The default requires one: a valid signature by a current `rubin` key
    (not retired) with an accepted algorithm, `ed25519`, `mldsa65-ed25519-sha512` or `ml-dsa-65`.
 4. The file is **valid** if and only if every requirement is met, each by a signature of its own, and no two by
@@ -106,8 +108,9 @@ own, and each fingerprint names one entry.
 5. Every other signature (invalid, by an unknown or retired key, or not required) is reported, and changes
    nothing.
 
-So stripping the required signature, changing any byte, or removing half of a composite makes the file invalid;
-adding, removing or renumbering any other signature does not change the result.
+So stripping the required signature, changing any byte of the signed message, changing the required signature's
+`alg` line, or removing half of a composite makes the file invalid; adding, removing or renumbering any other
+signature does not change the result.
 
 ## Checking by hand
 
