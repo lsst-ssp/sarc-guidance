@@ -5,6 +5,7 @@ from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, field
 
 import numpy as np
+from tqdm import tqdm
 
 from . import rules
 from .orbits import FIT_COLUMNS, Layup
@@ -58,7 +59,8 @@ def check(psv, opt, cache_dir, jobs=1):
     tasks = [(rows[i], mjd[i], i, opt.min_tracklet_sep, opt.min_tracklet_duration) for i in index]
     ctx = multiprocessing.get_context("spawn")
     with ProcessPoolExecutor(jobs, mp_context=ctx, initializer=_start, initargs=(cache_dir,)) as pool:
-        return list(pool.map(_evaluate, *zip(*tasks, strict=True)))
+        results = pool.map(_evaluate, *zip(*tasks, strict=True))
+        return list(tqdm(results, "Linkages", len(tasks), unit="linkage"))
 
 
 _layup = None  # each worker's own layup
