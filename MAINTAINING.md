@@ -63,8 +63,9 @@ Nothing in this section applies to submitters: it needs Rubin's internal databas
 
 - `--rubin-verify` checks every row against `ssp.SubmittableSources` in Rubin's ClickHouse by its obsSubID, and
   fails a linkage (rule `database`, RULES.md) if any of its rows is missing or disagrees. `--rubin-report FILE`
-  writes every row that fails, with the field and both values (CSV). Both are in `--help`, not in the README. More
-  internal checks will be added under the same flag.
+  writes every row that fails, with the field and the file's value (CSV), never the database's: submitters
+  see this report, and not all of them may see Rubin's data releases. Both are in `--help`, not in the README.
+  More internal checks will be added under the same flag.
 - Install the `rubin` extra (clickhouse-connect and astropy): `uv pip install -e ".[test,rubin]"`.
 - Settings: `~/.config/rubin-sarc-check/config.toml` (or under `$XDG_CONFIG_HOME`); ask the SSP team for the values:
 

@@ -270,8 +270,8 @@ def rubin_verification(data, mismatches, results, path, stamp):
         with open(path, "w", newline="") as f:
             f.write(f"# {stamp}\n")
             w = csv.writer(f)
-            w.writerow(("trkSub", "obsSubID", "field", "psv", "database"))
-            w.writerows((trk[i], data.data.obsSubID[i], field, value, want) for i, field, value, want in mismatches)
+            w.writerow(("trkSub", "obsSubID", "field", "psv"))  # never the database's value: submitters see this
+            w.writerows((trk[i], data.data.obsSubID[i], field, value) for i, field, value, _ in mismatches)
 
 
 if __name__ == "__main__":

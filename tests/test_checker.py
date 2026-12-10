@@ -166,7 +166,8 @@ def test_rubin_verification_fails_the_linkage_and_writes_nothing(tmp_path, offli
     assert "database" in report["AA00001"]["failed"].split() and report["AA00002"]["result"] == "pass"
     assert not (tmp_path / "out.psv").exists() and not (tmp_path / "out.tno.psv").exists()  # all or nothing
     lines = (tmp_path / "r.csv").read_text().splitlines()
-    assert [r["field"] for r in csv.DictReader(lines[1:])] == [field]
+    rows = list(csv.DictReader(lines[1:]))
+    assert [r["field"] for r in rows] == [field] and "database" not in rows[0]  # Rubin's value is never shown
 
 
 def test_rubin_verification_live():
