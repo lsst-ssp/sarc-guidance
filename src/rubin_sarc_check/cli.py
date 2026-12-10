@@ -65,6 +65,11 @@ def main(argv=None):
         "with .tno before the extension, for the MPC's TNO queue",
     )
     p.add_argument(
+        "--for-review",
+        action="store_true",
+        help="with --psv-out: write the files even if some linkages fail, with every linkage, for a SARC reviewer to approve",
+    )
+    p.add_argument(
         "--jobs",
         "-j",
         type=int,
@@ -168,6 +173,7 @@ def main(argv=None):
         + (" --this-is-urgent" if a.this_is_urgent else "")
         + (" --skip-known-objects" if a.skip_known_objects else f" --known-objects {a.known_objects}")
         + (" --rubin-verify" if a.rubin_verify else "")
+        + (" --for-review" if a.for_review else "")
     )
     stamp = f"{describe()} on {datetime.now(UTC):%Y-%m-%dT%H:%M:%SZ} {settings}"
     print(f"{stamp} --jobs {jobs}")
@@ -211,7 +217,7 @@ def main(argv=None):
                     }
                     | r.info
                 )
-    if a.psv_out and len(passed) < len(results):  # all or nothing
+    if a.psv_out and len(passed) < len(results) and not a.for_review:  # all or nothing
         print(f"{a.psv_out}: not written, as {len(results) - len(passed)} linkage(s) fail")
     elif a.psv_out:
         out = Path(a.psv_out)
@@ -219,11 +225,15 @@ def main(argv=None):
             (out, False, "non-TNO linkages"),
             (out.with_name(f"{out.stem}.tno{out.suffix}"), True, "TNO linkages (a >= 30 au, or unbound at >= 30 au)"),
         )
+        written = results if a.for_review else passed
         for path, tno, what in parts:
-            chosen = [r for r in passed if r.tno == tno]
+            chosen = [r for r in written if r.tno == tno and len(r.rows)]
             if not chosen:  # an ADES file with no data rows is rejected: none is written
-                print(f"{path}: no passing {what}; not written")
+                print(f"{path}: no {'' if a.for_review else 'passing '}{what}; not written")
                 continue
+            failing = sum(not r.passed for r in chosen)
+            if failing:
+                what += f", {failing} of them failing (for review)"
             rows = [i for r in chosen for i in r.rows]
             psv.write(path, data, rows, opt.error_floor, opt.mag_floor, [f"Checked by {stamp}", f"this file: {what}"])
             print(f"{path}: {len(chosen)} {what}, {len(rows)} rows")
@@ -260,8 +270,8 @@ def rubin_verification(data, mismatches, results, path, stamp):
         with open(path, "w", newline="") as f:
             f.write(f"# {stamp}\n")
             w = csv.writer(f)
-            w.writerow(("trkSub", "obsSubID", "field", "psv", "database"))
-            w.writerows((trk[i], data.data.obsSubID[i], field, value, want) for i, field, value, want in mismatches)
+            w.writerow(("trkSub", "obsSubID", "field", "psv"))  # never the database's value: submitters see this
+            w.writerows((trk[i], data.data.obsSubID[i], field, value) for i, field, value, _ in mismatches)
 
 
 if __name__ == "__main__":

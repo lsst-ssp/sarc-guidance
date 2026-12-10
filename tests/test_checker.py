@@ -166,7 +166,8 @@ def test_rubin_verification_fails_the_linkage_and_writes_nothing(tmp_path, offli
     assert "database" in report["AA00001"]["failed"].split() and report["AA00002"]["result"] == "pass"
     assert not (tmp_path / "out.psv").exists() and not (tmp_path / "out.tno.psv").exists()  # all or nothing
     lines = (tmp_path / "r.csv").read_text().splitlines()
-    assert [r["field"] for r in csv.DictReader(lines[1:])] == [field]
+    rows = list(csv.DictReader(lines[1:]))
+    assert [r["field"] for r in rows] == [field] and "database" not in rows[0]  # Rubin's value is never shown
 
 
 def test_rubin_verification_live():
@@ -195,6 +196,12 @@ def test_alert_stream_linkages_pass_only_if_urgent(tmp_path):
     assert not (tmp_path / "out.psv").exists() and not (tmp_path / "out.tno.psv").exists()  # all or nothing
     rc, _ = run(tmp_path, psv, "--this-is-urgent")
     assert rc == 0 and "--this-is-urgent" in (tmp_path / "out.psv").read_text()
+    (tmp_path / "out.psv").unlink()
+    rc, _ = run(tmp_path, psv, "--for-review")  # still a failure, but written for a reviewer to approve
+    out = (tmp_path / "out.psv").read_text()
+    assert rc == 1 and "1 of them failing (for review)" in out and "--for-review" in out
+    assert {r["trkSub"] for r in cells(tmp_path / "out.psv")} == {"AA00001"}
+    assert "failing" not in (tmp_path / "out.tno.psv").read_text()  # AA00002 passes
 
 
 def recorded_jpl(shift=0.0):

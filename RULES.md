@@ -76,7 +76,8 @@ either bound with a ≥ 30 au, or unbound with the object at least 30 au from th
 
 The rows to submit are written in two files (`--psv-out`): the non-TNO linkages, and the TNOs separately (`.tno`
 before the extension), for the MPC's TNO queue. The check is all or nothing: if any linkage fails, neither file is
-written. Each keeps the input's header and carries the checker's stamp, followed
+written, unless `--for-review` is given: then every linkage goes in, failing ones too, for a Rubin SARC reviewer
+to approve, and the file's own line says how many fail. Each keeps the input's header and carries the checker's stamp, followed
 by a line of its own saying which part the file holds.
 
 All the rules below are evaluated on these rows, with the orbit fitted to them (for a TNO, the fit to all rows).
