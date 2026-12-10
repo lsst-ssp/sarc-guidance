@@ -53,6 +53,9 @@
   the extension, for the MPC's TNO queue; a part with no passing linkages is not written. The checker is all or
   nothing: if any linkage fails, neither file is written. It is in `--help` but deliberately not in the README, so that submitters send
   their linkages to us rather than straight to the MPC.
+- `--for-review`, with `--psv-out`, writes the files even when some linkages fail, failing ones included, and says
+  so in each file's own line. The SARC service uses it: a reviewer who approves a failing file signs these. Also in
+  `--help` only.
 
 ## Rubin verification (Rubin staff only)
 
