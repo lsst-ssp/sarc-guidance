@@ -22,7 +22,7 @@ Until more automated tools are in place, Rubin will assist the community's submi
 - **✅ Unusual and time-sensitive objects:** these get priority. Examples include PHA and impactor candidates, unusual NEOs, interstellar objects, active or cometary objects, dwarf-planet candidates, very distant objects, and objects on unusual orbits. They can be sourced from the data releases or the alert stream. If submitting these, a strong case must be made for the timeliness and urgency of their submission to the MPC (most typically, enabling follow-up campaigns). We will vet these individually and as quickly as possible, typically within days.
 - **✅ Linkages from Rubin data releases (DP1 and DP2):** Unlike the alert stream (next bullet), DP1 and DP2 are fixed datasets whose characteristics, including false-positive rates we already understand well, so linkages from them are much easier to vet. Still, because of limited resources, we note that vetting these may take weeks to months.
 - **❌ General submissions from the alert stream:** we ask the community to hold off on asking us to vet linkages of non-urgent objects made from the alert stream. Submitting high quality linkages from the Rubin alert stream that meet all MPC criteria is particularly challenging. Because of Rubin's observing pattern, individual tracklets are often short and hard to confirm and the techniques to link and confirm them are still fairly new. The prompt data are also still evolving, including the upcoming switch to DECam-based templates (which may change the behavior of false-positive rates and the data in general). We apply the same precautions to Rubin's own submissions (including ample visual confirmation of candidates), which is why our pipelines still report to the MPC in periodic batches rather than in real time. Since those already vet the same data, we don't have the resources to duplicate that work by also vetting daily community submissions.
-- **❌ Your own measurements of Rubin images:** To meet the MPC threshold for inclusion, precise astrometry from Rubin images requires specialized expertise and tools. For now, please submit only detections from the Rubin catalogs and alert stream, as published. If an exceptionally important object needs a new measurement from the images, please contact us.
+- **❌ Your own measurements of Rubin images:** To meet the MPC threshold for inclusion, precise astrometry from Rubin images requires specialized expertise and tools. For now, please submit only detections from the Rubin catalogs and alert stream, as published. If an exceptionally important object needs a new measurement from the images, please contact us at [mjuric@uw.edu](mailto:mjuric@uw.edu).
 - **❌ Known objects:** We ask the community not to submit these to the MPC, unless there is a strong science motivation to do so (at the same level of urgency as for "Unusual and time-sensitive objects").
 
 None of this limits what can be discovered or published with Rubin data. Results can be shared through journals, arXiv, and other channels as usual. This guidance covers only how Rubin carries out its SARC role to help the community meet the MPC's criteria for accepting submissions to the MPC.
@@ -84,7 +84,7 @@ No other columns, except an optional remarks.
 
 Leave a value blank if it wasn't measured; **never** fill in an estimate.
 
-You can check a file against these requirements and the linkage rules above with our checker, [rubin-sarc-check](https://github.com/lsst-ssp/sarc-guidance#check-your-linkages).
+The submission site (below) checks every file against these requirements and the linkage rules above. You can also check a file yourself before submitting, with our checker, [rubin-sarc-check](https://github.com/lsst-ssp/sarc-guidance#check-your-linkages).
 
 **Example** (real Rubin DP2 detections under placeholder trkSubs. AA00001 follows the first rule: four nights with two detections each, over 7 days. AA00002 is a TNO, a ≈ 40 au, and follows the second: 10 detections on 6 nights within 15 days, two of them single-detection nights):
 
@@ -135,10 +135,14 @@ AA00002| CCD|X05|2025-07-20T09:16:02.090Z|299.89853668|-31.99965314|0.0679|0.069
 
 ## How to send
 
-For now, please submit candidates through [this form](https://forms.gle/95pdRBn6exp65Kak8). Include the ADES-formatted observations, a short description of how the objects were found and checked, and any supporting material. Once a candidate is confirmed, we'll let you know so you can report it to the MPC.
+Please submit through [Rubin's SARC submission site](https://usdf-rsp-dev.slac.stanford.edu/verify-discovery/); any GitHub account can log in. Upload your ADES PSV file, and the site checks it against the requirements and linkage rules above, and every detection against Rubin's database. If every linkage passes, you get back the files to submit, signed by Rubin, and you send them to the MPC as usual.
+
+If some linkages fail but you believe they merit an exception (see above), ask for a review from the file's page. Answer the two questions under [What to send](#what-to-send) and attach any supporting material. A reviewer will approve and sign the file, ask you a question, or decline, and we'll email you when they do. Detections that don't match Rubin's database can't be reviewed: correct the file and upload it again.
+
+For anything the site can't take, such as linkages that combine data from several surveys, or new measurements of an exceptionally important object, please email [mjuric@uw.edu](mailto:mjuric@uw.edu).
 
 ## What's next
 
-To scale up our part of the SARC process, we're building an automated system that will check community submissions against quality criteria agreed with the MPC and pass validated ones on automatically. We expect it within a few months, after which we'll be able to sign off on a much wider range of submissions. We also remain part of the broader discussion on how data are submitted to the MPC, including at the MPC User Group (with the next meeting January 19–20, 2027). We'll post an update here as things develop.
+To scale up our part of the SARC process, the submission site (above) now checks submissions against quality criteria agreed with the MPC and signs those that pass, and we'll keep extending what it can check. We also remain part of the broader discussion on how data are submitted to the MPC, including at the MPC User Group (with the next meeting January 19–20, 2027). We'll post an update here as things develop.
 
 Thank you to everyone who has sent in candidates so far! Most of what we've reviewed has been fantastic work, and we appreciate your patience while we build a more automated process that meets the new MPC SARC requirements. In the meantime, keep up the good work: the alert stream remains public, the data releases remain open to data rights holders, and journals, arXiv, or even the web remain open for publishing your results!
