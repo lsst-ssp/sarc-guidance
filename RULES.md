@@ -8,6 +8,8 @@ statement, and `src/rubin_sarc_check/` implements it. Each rule has an identifie
 ## Input
 
 - An ADES PSV file (version 2022). Every row is an X05 observation; a linkage is the set of rows sharing a `trkSub`.
+- One block: one header, then the data. ADES allows a file of several blocks (a second header after data rows);
+  the checker does not, and stops at the second header (exit status 2): split such a file into one file per block.
 - `rmsRA` and `rmsDec` are required on every row (arcsec; `rmsRA` is the error in RA·cos Dec). A blank value is an
   error unless `--missing-error ARCSEC` is given, which uses that value as the row's weight in the orbit fit.
 - Errors are sent as published. An error floor (`--error-floor ARCSEC`, default 0.01″) is added in quadrature to

@@ -108,6 +108,8 @@ def test_blank_error_stops_the_run_unless_weighted(tmp_path, capsys):
          "data rows 1 and 2 are within 1 s and 1.2\"", None),
         ("AA00002| CCD|X05|2025-07-20T09:16:02.090Z", "AA00001| CCD|X05|2025-07-20T09:16:02.090Z",
          "trkSub AA00001 appears again", None),  # a trkSub reused for a second object
+        ("\nAA00002| CCD|X05|2025-07-05T08:40:56.216Z", "\n" + "".join(EXAMPLE.splitlines(keepends=True)[1:24])
+         + "AA00002| CCD|X05|2025-07-05T08:40:56.216Z", "line 33: a second header", None),  # valid ADES, not ours
     ],
 )  # fmt: skip
 def test_format_problems_stop_the_run(tmp_path, capsys, old, new, message, override):
