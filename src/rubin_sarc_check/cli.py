@@ -8,7 +8,7 @@ import sys
 from datetime import UTC, datetime
 from pathlib import Path
 
-from . import database, fileformat, known, psv
+from . import database, fileformat, known, psv, remote
 from .check import Options, check
 from .version import describe
 
@@ -28,6 +28,12 @@ REPORT = (
     "known",
 )
 
+# Options of a check run here, which --sign (the site's check, with the guidance's settings) does not take.
+LOCAL_ONLY = (
+    "for_review", "jobs", "cache_dir", "min_tracklet_sep", "min_tracklet_duration", "error_floor", "missing_error",
+    "mag_floor", "any_obssubid", "rubin_submitter", "this_is_urgent", "known_objects", "skip_known_objects",
+    "rubin_verify", "rubin_report",
+)  # fmt: skip
 
 MAX_JOBS = 32  # a polite default on shared machines
 
@@ -145,8 +151,27 @@ def main(argv=None):
         help="Rubin staff only: also check every row against Rubin's databases (needs the [rubin] extra)",
     )
     p.add_argument("--rubin-report", help="with --rubin-verify: write every row that fails it here (CSV)")
+    p.add_argument(
+        "--sign",
+        action="store_true",
+        help="run the check on Rubin's submission site instead, which signs the files to submit if every linkage "
+        "passes; writes them to --psv-out (default: next to the file, as NAME.signed.psv and NAME.signed.tno.psv). "
+        "Needs a GitHub login: $GITHUB_TOKEN, $GH_TOKEN or the GitHub CLI's",
+    )
+    p.add_argument(
+        "--service",
+        default=os.environ.get("SARC_SERVICE", remote.SERVICE),
+        help="with --sign: the submission site (default: $SARC_SERVICE, or %(default)s)",
+    )
     p.add_argument("--version", action="version", version=describe())
     a = p.parse_args(argv)
+    if a.sign:
+        local = [f"--{k.replace('_', '-')}" for k in LOCAL_ONLY if getattr(a, k) != p.get_default(k)]
+        if local:
+            p.error(
+                f"--sign runs the site's check, with the guidance's settings; {', '.join(local)} cannot be used with it"
+            )
+        return remote.sign(a.psv, a.report, a.psv_out, a.service)
 
     from layup.utilities.cache_location import default_cache_dir
 

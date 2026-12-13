@@ -135,11 +135,15 @@ AA00002| CCD|X05|2025-07-20T09:16:02.090Z|299.89853668|-31.99965314|0.0679|0.069
 
 ## How to send
 
-Please submit through [Rubin's SARC submission site](https://usdf-rsp-dev.slac.stanford.edu/verify-discovery/); any GitHub account can log in. Upload your ADES PSV file, and the site checks it against the requirements and linkage rules above, and every detection against Rubin's database. If every linkage passes, you get back the files to submit, signed by Rubin, and you send them to the MPC as usual.
+Please submit through [Rubin's SARC submission site](https://usdf-rsp-dev.slac.stanford.edu/verify-discovery/); any GitHub account can log in. Upload your ADES PSV file, and the site checks it against the requirements and linkage rules above, and every detection against Rubin's database. If every linkage passes, you get back the files to submit, signed by Rubin, and you send them to the MPC as described [below](#sending-the-signed-files-to-the-mpc). Scripts and AI agents can do the same from the command line ([below](#for-scripts-and-agents)).
 
 If some linkages fail but you believe they merit an exception (see above), ask for a review from the file's page. Answer the two questions under [What to send](#what-to-send) and attach any supporting material. A reviewer will approve and sign the file, ask you a question, or decline, and we'll email you when they do. Detections that don't match Rubin's database can't be reviewed: correct the file and upload it again.
 
 For anything the site can't take, such as linkages that combine data from several surveys, or new measurements of an exceptionally important object, please email [mjuric@uw.edu](mailto:mjuric@uw.edu).
+
+{% include_relative src/rubin_sarc_check/mpc.md %}
+
+{% include_relative src/rubin_sarc_check/agents.md %}
 
 ## What's next
 

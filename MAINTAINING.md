@@ -30,6 +30,9 @@
 - The title, the line above it (`eyebrow`) and the byline are in the front matter at the top of `index.md`. An
   optional `status:` line (e.g. `status: "Draft"`) is shown in the byline before the version.
 - Files that are not pages (README, RULES, the package, ...) are listed under `exclude` in `_config.yml`.
+- Two sections of `index.md` are files of the package, which the submission site also shows (on its pages, in
+  `/llms.txt` and in what `--sign` prints): `src/rubin_sarc_check/mpc.md` (sending the signed files to the MPC) and
+  `agents.md` (for scripts and agents). `index.md` includes them (`{% include_relative ... %}`); edit them there.
 - To preview locally: `gem install jekyll kramdown-parser-gfm && jekyll serve`.
 
 ## The checker

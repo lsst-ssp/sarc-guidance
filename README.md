@@ -72,6 +72,31 @@ used (read it with e.g. `comment_prefix="#"` in polars, `comment="#"` in pandas)
 
 Change the tracklet options only to explore. The guidance's rules use the defaults.
 
+### Have it checked and signed
+
+`--sign` sends the file to [Rubin's submission site](https://usdf-rsp-dev.slac.stanford.edu/verify-discovery/)
+instead, which runs the same check, with the guidance's settings, and every detection against Rubin's database. If
+every linkage passes, it signs the files to submit to the MPC:
+
+```sh
+rubin-sarc-check linkages.psv --sign
+```
+
+It writes the signed files, the MPC ticket's text and, with `--report FILE`, the site's report, then prints how to
+send the files to the MPC. It takes none of the options that change the check, and needs a GitHub login. The
+guidance's [For scripts and agents](https://lsst-ssp.github.io/sarc-guidance/#for-scripts-and-agents) says what it
+writes and how to log in.
+
+| Exit status | |
+|---|---|
+| 0 | signed |
+| 1 | some linkages fail: nothing is signed; it prints them, with the file's page on the site, where you can ask for a review |
+| 2 | the file could not be checked (it says why) |
+| 3 | no GitHub login, or GitHub did not accept the token |
+| 4 | try again later: a limit was reached, or the site is unavailable |
+
+`--service URL` (or `$SARC_SERVICE`) sends it to another copy of the site.
+
 ## The rules
 
 [RULES.md](RULES.md) states every rule exactly, with the identifier the report uses. The guidance states them in
