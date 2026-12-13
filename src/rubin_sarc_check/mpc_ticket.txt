@@ -1,0 +1,17 @@
+Where:  the MPC Help Center, General Support › Other questions
+        https://mpc-service.atlassian.net/servicedesk/customer/portal/13/create/144
+Attach: {files}
+Then:   share the ticket with mjuric@astro.washington.edu (Share, on the ticket's page)
+
+Summary:
+X05 SARC submission, signed by Rubin: {n} linkages
+
+Description:
+Dear MPC colleagues,
+
+Please accept the attached Rubin (X05) observations of {linkages}, which I submitted through submit_psv as: <SUBMISSION IDS>.
+
+{how} The signatures can be verified at {verify}, or offline with ades-sign (https://github.com/juriclab/ades-sign).
+
+Thank you,
+<YOUR NAME>
