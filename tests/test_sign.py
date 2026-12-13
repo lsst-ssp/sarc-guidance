@@ -112,10 +112,3 @@ def test_sign_refuses_settings_of_a_local_check(capsys):
     with pytest.raises(SystemExit):
         cli.main([str(EXAMPLE), "--sign", "--error-floor", "0"])
     assert "--error-floor cannot be used with it" in capsys.readouterr().err
-
-
-def test_the_guidance_page_says_what_the_package_says():
-    """The site serves the package's text for agents (/llms.txt); the guidance page carries the same."""
-    page = (Path(__file__).parents[1] / "index.md").read_text()
-    for name in ("mpc.md", "agents.md"):
-        assert (Path(remote.__file__).parent / name).read_text() in page

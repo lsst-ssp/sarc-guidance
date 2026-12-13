@@ -82,15 +82,10 @@ every linkage passes, it signs the files to submit to the MPC:
 rubin-sarc-check linkages.psv --sign
 ```
 
-It prints the site's progress and how the check ended, and writes `linkages.signed.psv` and, if some linkages are
-TNOs, `linkages.signed.tno.psv` (`--psv-out FILE` names them FILE and FILE with `.tno` before the extension);
-`--report FILE` writes the site's report. It then prints how to send the signed files to the MPC (the site's
-current steps) and writes `linkages.ticket.txt`, the text of the MPC ticket, ready to paste. It takes none of the
-options that change the check.
-
-It needs a GitHub login, which the site uses only to learn your username: `$GITHUB_TOKEN`, `$GH_TOKEN` or the
-[GitHub CLI](https://cli.github.com)'s (`gh auth login`), in that order. Without the CLI, create a token at
-<https://github.com/settings/personal-access-tokens/new> with no permissions, and `export GITHUB_TOKEN=<the token>`.
+It writes the signed files, the MPC ticket's text and, with `--report FILE`, the site's report, then prints how to
+send the files to the MPC. It takes none of the options that change the check, and needs a GitHub login. The
+guidance's [For scripts and agents](https://lsst-ssp.github.io/sarc-guidance/#for-scripts-and-agents) says what it
+writes and how to log in.
 
 | Exit status | |
 |---|---|

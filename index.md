@@ -141,29 +141,9 @@ If some linkages fail but you believe they merit an exception (see above), ask f
 
 For anything the site can't take, such as linkages that combine data from several surveys, or new measurements of an exceptionally important object, please email [mjuric@uw.edu](mailto:mjuric@uw.edu).
 
-### Sending the signed files to the MPC
+{% include_relative src/rubin_sarc_check/mpc.md %}
 
-1. Submit each signed file, unchanged, through the MPC's ADES form, [submit_psv](https://minorplanetcenter.net/submit_psv), and note the submission ID it gives you. Any change to a signed file, even to its line endings, breaks the signature.
-2. Open a ticket at the MPC Help Center, under [General Support › Other questions](https://mpc-service.atlassian.net/servicedesk/customer/portal/13/create/144), asking the MPC to accept them: give the submission IDs, say that Rubin's SARC checker checked and signed the files, and attach them. Then share the ticket with mjuric@astro.washington.edu (Share, on the ticket's page), so we can confirm the signatures to the MPC. The site gives you the ticket's text, ready to paste: on the upload's page, and as `NAME.ticket.txt` from `--sign`.
-3. Keep your original file: it is the complete record.
-
-The MPC is still deciding how it will accept signed files, so these steps may change. This page, and what `--sign` prints, always have the current ones.
-
-### For scripts and agents
-
-A script or an AI agent can check and sign a file with the checker's `--sign` option. It uploads the file to the submission site, waits for the site's check, and writes the signed files:
-
-```sh
-pip install git+https://github.com/lsst-ssp/sarc-guidance
-rubin-sarc-check linkages.psv          # optional: check it here first
-rubin-sarc-check linkages.psv --sign   # the site's check; if every linkage passes, the signed files
-```
-
-It writes `linkages.signed.psv` and, if some linkages are TNOs, `linkages.signed.tno.psv`: `--psv-out` chooses the names. It then prints how to send them to the MPC (above: *Sending the signed files to the MPC*) and writes `linkages.ticket.txt`, the MPC ticket's text, ready to paste. Opening the ticket needs a person: the MPC's form has a CAPTCHA. The signed files are a subset ready for the MPC, not a replacement for your file: they leave out what the MPC can't take yet, the single nights of linkages that are not TNOs. Keep your original file, and publish the original wherever you publish the discovery (Skydex, for example).
-
-`--sign` needs a GitHub login, which the site uses only to learn your username. It uses `$GITHUB_TOKEN`, `$GH_TOKEN` or the GitHub CLI's login (`gh auth login`), in that order. Without the CLI, create a token at <https://github.com/settings/personal-access-tokens/new>, give it no permissions (it then can't read or change anything), and `export GITHUB_TOKEN=<the token>`. When you log in to the site with the same GitHub account, you see these uploads there too, and can ask for a review from a file's page.
-
-It exits with 0 if the files were signed; 1 if some linkages fail (nothing is signed; it prints them, with the file's page); 2 if the file could not be checked (it says why); 3 without a GitHub login; 4 to try again later (a limit was reached, or the site is unavailable). Ask the user before running it: it sends the file to Rubin.
+{% include_relative src/rubin_sarc_check/agents.md %}
 
 ## What's next
 
