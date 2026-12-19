@@ -189,6 +189,27 @@ def test_comment_is_optional_and_gains_the_stamp(tmp_path):
     assert rc == 0 and "# comment\n! line Checked by rubin-sarc-check " in out
 
 
+def without(tmp_path, *ids):
+    """The example without the rows of these obsSubIDs."""
+    kept = [x for x in EXAMPLE.splitlines(keepends=True) if not any(x.rstrip().endswith(i) for i in ids)]
+    assert len(kept) == len(EXAMPLE.splitlines()) - len(ids)
+    (psv := tmp_path / "fewer.psv").write_text("".join(kept))
+    return psv
+
+
+def test_a_tno_may_pass_the_tracklet_rules_instead(tmp_path):
+    """The example's TNO, AA00002, has 4 tracklets and 2 single nights. Without one single night it has 5 nights and
+    fails tno-window, but passes the tracklet rules: it is sent, still as a TNO, with its tracklet nights only. With 3
+    tracklets and 1 single night it fails both, and is reported by the TNO rules."""
+    rc, report = run(tmp_path, without(tmp_path, "865440"))
+    assert rc == 0 and report["AA00002"]["branch"] == "tno" and report["AA00002"]["result"] == "pass"
+    assert report["AA00002"]["tracklet_nights"] == "4" and report["AA00002"]["nights"] == "4"
+    sent = cells(tmp_path / "out.tno.psv")
+    assert len(sent) == 8 and not any(r["obsSubID"].endswith("466501") for r in sent)  # its other single night
+    rc, report = run(tmp_path, without(tmp_path, "865440", "466501", "646255"))
+    assert rc == 1 and report["AA00002"]["failed"] == "tno-window" and report["AA00002"]["nights"] == "4"
+
+
 def test_alert_stream_linkages_pass_only_if_urgent(tmp_path):
     psv = edited(tmp_path, "LSST-DP2-S-746067029673903933", "LSST-AP-DS-746067029673903933")
     rc, report = run(tmp_path, psv)
