@@ -68,11 +68,16 @@ An orbit is fitted to all of the linkage's rows. The linkage is a **TNO** if tha
 either bound with a ≥ 30 au, or unbound with the object at least 30 au from the Sun at the fit epoch. Otherwise
 (including when the fit does not converge) it is not a TNO.
 
+A linkage that is not a TNO is checked by the **tracklet rules**. A TNO is checked by the **TNO rules**; if it fails
+them, it is checked by the tracklet rules too, and passes if it passes those. It is still a TNO (it goes in the TNO
+file), but it is tested and submitted as the tracklet rules say. A TNO that fails both is reported with the TNO
+rules' results.
+
 ## Rows tested and submitted
 
-- **Not a TNO:** the rows of tracklet nights only. Single nights are not submitted; they can only support a
+- **Tracklet rules:** the rows of tracklet nights only. Single nights are not submitted; they can only support a
   three-tracklet linkage (rule `support`).
-- **TNO:** all rows.
+- **TNO rules:** all rows.
 
 The rows to submit are written in two files (`--psv-out`): the non-TNO linkages, and the TNOs separately (`.tno`
 before the extension), for the MPC's TNO queue. The check is all or nothing: if any linkage fails, neither file is
@@ -80,7 +85,7 @@ written, unless `--for-review` is given: then every linkage goes in, failing one
 to approve, and the file's own line says how many fail. Each keeps the input's header and carries the checker's stamp, followed
 by a line of its own saying which part the file holds.
 
-All the rules below are evaluated on these rows, with the orbit fitted to them (for a TNO, the fit to all rows).
+All the rules below are evaluated on these rows, with the orbit fitted to them (under the TNO rules, the fit to all rows).
 
 ## Rules
 
@@ -98,9 +103,9 @@ days. An **apparition** is a run of nights with no gap longer than 237 nights be
 | `fit` | all | the orbit fit converges |
 | `chi2` | all | χ²/dof ≤ 2 (dof at least 1) |
 | `orbit-quality` | all | not (exactly 3 nights, arc < 15 days, rms > 0.25″ **and** the orbit insufficient), where rms is the per-coordinate residual rms, √(mean of (ΔRA·cos Dec² + ΔDec²)/2) over the rows, and the orbit is sufficient when σ(a) < 0.05 au, σ(q) < 0.05 au, σ(e) < 0.05, σ(i) < 0.5° and e < 0.5 (1-σ, from the fit covariance). The MPC rejects only when all hold together. It defines orbit quality only for 3 nights, so with more nights the orbit counts as sufficient and only `fit` can reject. |
-| `support` | not a TNO, exactly 3 tracklet nights | at least 2 single nights, each no more than 10 nights before the first or after the last tracklet night, have a detection within **0.6″** of the position predicted by the fit to the tracklet nights. Distance only: neither the prediction's uncertainty nor the detection's error is used. |
+| `support` | tracklet rules, exactly 3 tracklet nights | at least 2 single nights, each no more than 10 nights before the first or after the last tracklet night, have a detection within **0.6″** of the position predicted by the fit to the tracklet nights. Distance only: neither the prediction's uncertainty nor the detection's error is used. |
 | `duplicate-time` | all | no two of the linkage's rows (single nights included) in the same second (almost always a deblender parent and its child) |
-| `tno-window` | TNO | some span whose first and last nights are fewer than 30 nights apart holds at least 8 rows on at least 6 nights |
+| `tno-window` | TNO rules | some span whose first and last nights are fewer than 30 nights apart holds at least 8 rows on at least 6 nights |
 | `alert-stream` | all | `--this-is-urgent` is given, or the linkage has no alert-stream row (obsSubID `LSST-AP-DS-…` or `LSST-AP-S-…`) |
 | `known-object` | all | `--this-is-urgent` is given, or the linkage is not a known object (below; not checked with `--skip-known-objects`) |
 
